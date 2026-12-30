@@ -1,0 +1,34 @@
+name: kit
+
+# Kit gates that can run on a clean runner (no Hermes runtime profiles,
+# no local LLM endpoint). The repo <-> runtime-profile SOUL sync is NOT
+# checked here: profiles live on the local machine only, so that gate is
+# enforced by .githooks/pre-push (tools/check_soul_sync.sh). This job
+# checks the repo-only bundle consistency instead.
+#
+# Actions are pinned by commit SHA (see AGENTS.md CI rules).
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  kit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Compile tools
+        run: python -m py_compile tools/*.py
+      - name: Run tools tests
+        run: python -m unittest discover -s tools -p "test_*.py" -v
+      - name: Repo-only SOUL bundle consistency
+        run: python tools/check_soul_sync_repo.py
+      - name: Markdown relative links resolve
+        run: python tools/check_markdown_links.py
