@@ -20,12 +20,15 @@ Rules:
 ## Sources
 
 - `docs/plan/sprints_v2_14.md` — block 1.2 (Глоссарий), tasks 1.2-01,
-  1.2-02, 1.2-03, and 1.2-04.
+  1.2-02, 1.2-03, 1.2-04, and 1.2-05.
 - `docs/spec/v2_14.md` — §2.1 (data ownership and module boundaries),
   §3 (Bounded Contexts and modules), §3.4.2 (General Admission),
   §3.4.3 (inventory states), §3.4.4 (Hold and TTL), §3.5 (Booking),
-  §3.7 (Ticket Issuance & Validation), §4.3 (General Admission
-  purchase), §5.1 (Booking statuses), §5.4 (Ticket statuses), §5.5
+  §3.7 (Ticket Issuance & Validation), §3.12 (Reconciliation),
+  §3.13 (deadlines and unknown-result checks), §4.3 (General Admission
+  purchase), §4.4 (unknown payment result), §4.5 (cancellation and
+  refund), §4.8 (event cancellation), §5.1 (Booking statuses),
+  §5.4 (Ticket statuses), §5.5
   (invariants), §6.3 (Booking schema), §6.4 (Payment schema),
   §6.5 (Ticketing schema), §6.7.1 (Idempotency and Reconciliation),
   §13 (repository architecture), §14.1 (runtime roles).
@@ -391,5 +394,108 @@ and hash `h-1` returns the stored result for `op-1`. The same key
 conflict. A transport timeout after sending `op-1` leaves `op-1`
 `UNKNOWN`; it does not create `op-2`.
 
-Terms defined by the later task in block 1.2 (1.2-05) are not
-defined here yet: reconciliation terms.
+## Reconciliation and compensation terms (1.2-05)
+
+The three terms below belong to failure recovery, not to the normal
+purchase path. They are three different layers and none may be
+substituted for another: an **unknown outcome** is the state of
+knowledge about one external operation; a **reconciliation case** is
+the durable work item that tracks a detected discrepancy, unknown
+outcome, or stuck state until it is resolved; a **compensation unit**
+is the granularity at which the effects of one Booking are undone
+once a trustworthy result or a cancellation decision requires it.
+An unknown outcome does not by itself authorize a release or a
+compensation, a reconciliation case does not fix data directly, and
+a compensation unit is neither a case nor a single PSP operation
+(specification §3.12, §3.13, §4.4, §4.5, §4.8; coding-rules §2).
+
+### Reconciliation case
+
+A durable record in `reconciliation_cases` for one detected
+inconsistency that a detecting worker has found and that still
+needs resolution: a payment operation with an unknown status, an
+`ALLOCATED` resource held too long, an expired `HELD` not released,
+`SOLD` inventory without an issued ticket, a captured payment whose
+Booking is unfinished, an unprocessed webhook, a Ledger/PSP
+settlement mismatch, a stuck Saga compensation, an unfulfilled
+`VOID`/`REFUND` intent, or an event stuck in `PUBLISHING` or
+cancellation (specification §3.12). A case carries `id`,
+`case_type`, `aggregate_type`, `aggregate_id`, `status`, `severity`,
+`detected_at`, `last_attempt_at`, `owner`, `attempt_count`,
+`next_attempt_at`, `resolution_type`, `resolution_reference`, and
+`resolved_at`, plus `operator_id`, `reason`, and `audit_reference`
+for manual decisions. Its statuses are `OPEN`, `PROCESSING`,
+`RETRY_SCHEDULED`, `MANUAL_REVIEW`, `QUARANTINED`, and `RESOLVED`.
+
+Each case has a data owner, a detecting worker, a maximum age, an
+alert, a safe automatic action, and a criterion for moving to the
+manual queue. Cases are stored by the owner of the detected
+aggregate or in a separate operational schema, but every action is
+executed only through the owning module's public API — never by
+direct SQL or by rewriting another module's tables. The
+`operations` module is only a read/admin orchestrator (authorization,
+audit, four-eyes control); manual actions go through the protected
+Admin API with `admin:operations`, a reason, and an audit trail, and
+a manual retry uses the original `operation_id` (§Payment terms).
+Processing one case is protected by a lease/optimistic lock, so two
+workers or operators taking the same case execute its action once.
+An open case does not stop automatic checks, and it does not
+authorize freeing `ALLOCATED` while the financial outcome is
+unknown. A case is not itself a Booking or Payment status: a
+Booking or operation may show `RECONCILIATION_REQUIRED` while a
+case is open, but the case is the separate, tracked record of the
+work to resolve it.
+
+### Unknown outcome
+
+The state of knowledge about an external operation after the
+operation may have been sent but no trustworthy result has been
+received — for example a timeout, connection reset, crash, or lost
+response. The operation is recorded as `UNKNOWN` (in the capture
+flow, `UNKNOWN`/`PENDING_RECONCILIATION`) and is resolved only by a
+provider status inquiry, a trustworthy webhook, or reconciliation
+(specification §4.4, §3.13; coding-rules §2). An unknown outcome
+is **not** `FAILED`, not success, and not a terminal refusal: the
+domain outcome is kept separate from the transport error, and no
+new operation or new `operation_id` is created for a retry of the
+same operation. Until the result is trustworthy, no effect is
+assumed: an unknown capture leaves Inventory `ALLOCATED` and must
+not be released, while an unknown authorize may let `HELD` expire
+by TTL with the `VOID` intent preserved for a late successful
+authorize. Compensation starts only after a trustworthy failure
+or a cancellation decision — never on the assumption that an
+unknown operation failed.
+
+### Compensation unit
+
+The smallest independently executable and resumable unit of
+compensating actions for **one Booking** (one order): undoing
+that Booking's effects after a trustworthy failure or a
+cancellation, through the owning modules' APIs/workflows — for
+example `VOID` and release before confirmation, or, for a
+confirmed order, voiding all unused tickets and then a full
+refund via `RefundWorkflow` (specification §4.5, §4.8). A
+compensation unit is not a single PSP operation and not a
+reconciliation case: it is the set of compensating actions for
+one order, tracked on that Booking (a Booking in compensation
+may show `COMPENSATION_PENDING`, §5.1) and completed or resumed
+independently of other orders. In a mass event cancellation each
+order is one compensation unit, with checkpoint/progress, bounded
+PSP parallelism, and resumption of only unfinished units — never
+one giant transaction for the whole event. A unit for an order
+with a `USED` ticket does not automatically refund that ticket;
+used-ticket handling follows the approved organizer/event policy.
+
+| Term | What it is | Scope | Resolved / completed by |
+|---|---|---|---|
+| Reconciliation case | Durable `reconciliation_cases` record of a detected discrepancy, unknown outcome, or stuck state | One detected aggregate (`aggregate_type` / `aggregate_id`) | Owner-module API action, automatic check or manual decision; recorded `resolution_type` / `resolution_reference` |
+| Unknown outcome | State of knowledge: an operation may have been sent, no trustworthy result yet | One external operation (its original `operation_id`) | Provider inquiry, trustworthy webhook, or reconciliation — never by assumption |
+| Compensation unit | Set of compensating actions undoing one Booking's effects | One Booking (one order) | Independent workflow execution, resumable per order; confirmed orders via `RefundWorkflow` |
+
+Example: a capture times out, so the operation is `UNKNOWN` and
+Inventory stays `ALLOCATED`. A detecting worker opens a
+reconciliation case for that payment operation; repeated inquiries
+and the eventual webhook resolve the case. Only if the inquiry
+trustworthily shows failure does the compensation unit for that
+one Booking run — `VOID`/release as applicable — while other
+Bookings are unaffected.
