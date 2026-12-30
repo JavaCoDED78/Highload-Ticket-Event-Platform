@@ -1,7 +1,7 @@
 # AI Agent Engineering Kit — Orchestrator-Led Kanban
 
 **Project:** Highload Ticket & Event Platform + AI Operations  
-**Architecture baseline:** Technical Specification v2.14  
+**Architecture baseline:** [Technical Specification v2.14](docs/spec/v2_14.md)  
 **Canonical task source:** `docs/plan/sprints_v2_14.md`  
 **Language:** English
 
