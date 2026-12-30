@@ -19,12 +19,14 @@ Rules:
 
 ## Sources
 
-- `docs/plan/sprints_v2_14.md` — block 1.2 (Глоссарий), task 1.2-01.
+- `docs/plan/sprints_v2_14.md` — block 1.2 (Глоссарий), tasks 1.2-01
+  and 1.2-02.
 - `docs/spec/v2_14.md` — §2.1 (data ownership and module boundaries),
-  §3 (Bounded Contexts and modules), §13 (repository architecture),
-  §14.1 (runtime roles).
-- `docs/architecture/coding-rules.md` — §1 (MVP shape), §3 (module
-  ownership and dependency rules).
+  §3 (Bounded Contexts and modules), §3.4.3 (inventory states),
+  §3.4.4 (Hold and TTL), §13 (repository architecture), §14.1 (runtime
+  roles).
+- `docs/architecture/coding-rules.md` — §1 (MVP shape), §2 (Inventory
+  invariants), §3 (module ownership and dependency rules).
 - `modules/AGENTS.md`, `applications/AGENTS.md` — local boundary rules.
 
 ## Module
@@ -108,6 +110,93 @@ shutdown and bounded concurrency apply (specification §2.1, §2.5,
 | API role | Runtime composition layer (`ticket-platform-api`) | No | Yes — independent runtime |
 | Worker role | Runtime composition layer (`ticket-platform-worker`) | No | Yes — independent runtime |
 
-Terms defined by later tasks in block 1.2 (1.2-02 … 1.2-05) are not
-defined here yet: inventory lifecycle terms, Booking/ticket terms,
-payment operation terms, and reconciliation terms.
+## Inventory lifecycle terms (1.2-02)
+
+The six terms below are Inventory operations over the five inventory
+statuses `AVAILABLE`, `HELD`, `ALLOCATED`, `SOLD`, and `BLOCKED`
+(specification §3.4.3; coding-rules §2, Inventory). The main chain is
+`AVAILABLE → HELD → ALLOCATED → SOLD`; `Release` and `Return to sale`
+move a resource back to `AVAILABLE`, but by different guards. PostgreSQL
+in Inventory is the authority: a status changes only when an Inventory
+transaction commits it. Each term states its resulting inventory status.
+
+### Hold
+
+The Inventory reservation operation that atomically moves a seat or a
+General Admission quantity from `AVAILABLE` to `HELD` under a durable
+`reservationId` with a `hold_expires_at` deadline (default TTL 10
+minutes, no extension in the MVP). The `reservationId` is durably saved
+before the first Inventory call and reused on every retry. The expiry
+timestamp alone does not release the resource: the resource stays
+`HELD` until an Inventory transaction commits the release.
+
+**Inventory status: `HELD`.**
+
+### Allocation
+
+The Inventory transition that moves a resource from `HELD` to
+`ALLOCATED` after a confirmed successful payment authorization, while
+the hold is still valid and sales are open. The transition is a
+conditional transaction checking `reservationId`, hold validity, and
+sales state; the expiry/allocate race is won by exactly one transition.
+An allocated resource cannot expire automatically.
+
+**Inventory status: `ALLOCATED`.**
+
+### Sale
+
+The Inventory transition that moves a resource from `ALLOCATED` to
+`SOLD` after a confirmed successful capture. The sale is recorded only
+at this point; an unknown capture outcome leaves the resource
+`ALLOCATED` until a trustworthy result and any required
+reconciliation/compensation.
+
+**Inventory status: `SOLD`.**
+
+### Block
+
+An administrative exclusion of a seat or General Admission quota from
+sale: `AVAILABLE → BLOCKED`, only by an administrative command under
+the applicable business rules. After a successful compensation and
+voiding of the ticket, a sold resource may also move
+`SOLD → BLOCKED` if sales are closed. A block is not a temporary
+reservation: it has no hold TTL and is not created by a buyer.
+
+**Inventory status: `BLOCKED`.**
+
+### Release
+
+The Inventory transaction that frees a pre-sale resource back to
+`AVAILABLE`: `HELD → AVAILABLE` on expiry or cancellation, or
+`ALLOCATED → AVAILABLE` only after a trustworthily established capture
+failure or a successful `VOID` of the authorization. A release is
+never based on the TTL alone or on an assumption while the capture
+outcome is unknown. A release that wins before a hold creates a
+`CANCELLED` reservation for that `reservationId`, so a later hold with
+the same ID is rejected with `RESERVATION_CANCELLED`.
+
+**Inventory status after release: `AVAILABLE`.**
+
+### Return to sale
+
+Restoring a resource that was sold or blocked to sellability:
+`SOLD → AVAILABLE` only after a successful refund, voiding of all
+active tickets, and while sales are open, or `BLOCKED → AVAILABLE`
+only by an administrative command (unblock). Unlike `Release`, which
+applies to pre-sale `HELD`/`ALLOCATED` resources, return to sale
+applies after a sale or a block.
+
+**Inventory status after return to sale: `AVAILABLE`.**
+
+| Term | Transition | Resulting inventory status | Guard |
+|---|---|---|---|
+| Hold | `AVAILABLE → HELD` | `HELD` | Durable `reservationId`, `hold_expires_at` TTL |
+| Allocation | `HELD → ALLOCATED` | `ALLOCATED` | Confirmed authorize, hold still valid, sales open |
+| Sale | `ALLOCATED → SOLD` | `SOLD` | Confirmed capture |
+| Block | `AVAILABLE → BLOCKED` (or `SOLD → BLOCKED`) | `BLOCKED` | Administrative command; `SOLD` path needs successful compensation and ticket voiding |
+| Release | `HELD → AVAILABLE` or `ALLOCATED → AVAILABLE` | `AVAILABLE` | Expiry/cancellation, or confirmed capture failure / successful `VOID` |
+| Return to sale | `SOLD → AVAILABLE` or `BLOCKED → AVAILABLE` | `AVAILABLE` | Successful refund + all active tickets voided + sales open, or administrative unblock |
+
+Terms defined by later tasks in block 1.2 (1.2-03 … 1.2-05) are not
+defined here yet: Booking/ticket terms, payment operation terms, and
+reconciliation terms.
