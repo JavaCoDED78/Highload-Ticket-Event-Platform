@@ -45,6 +45,12 @@ config/agent-permissions.yaml          # logical permission model
 templates/kanban/**                    # parent/child cards and evidence reports
 templates/prompts/**                   # system prompts and direct assignment prompt
 templates/tasks/**                     # engineering task templates
+tools/check_soul_sync.sh               # detect repo<->profile SOUL drift (exit 1 on drift)
+tools/sync_souls.sh                    # apply repo -> profile SOUL sync (--dry-run supported)
+tools/parse_plan.py                    # parse sprint plan -> tools/plan_manifest.json
+tools/plan_en.json                     # English translations for card text (task/block titles + done criteria)
+tools/seed_tasks.py                    # seed worktree cards; default granularity = block (one card/PR per block), --granularity task for per-task cards; card text in English via plan_en.json
+tools/dispatch_next.py                 # manual-gate dispatch wrapper (shows before/after state)
 ```
 
 ## Installation
@@ -55,7 +61,8 @@ templates/tasks/**                     # engineering task templates
 4. Configure Agent 00 to load its SOUL, root instructions, the Orchestrator runbook and board policy.
 5. Configure each worker to load its own SOUL, root/local instructions and only the assignment card dispatched to it.
 6. Configure the Kanban board according to `config/kanban-board.yaml` and `KANBAN_BOARD_POLICY.md`.
-7. Verify that the runtime does not expose autonomous task-pull/self-assignment to workers.
+7. Verify that the runtime does not expose autonomous task-selection to workers.
+8. After any change to `agents/*/SOUL.md`, run `bash tools/check_soul_sync.sh` and apply `bash tools/sync_souls.sh` to propagate canonical SOULs to runtime profiles.
 
 ## First-run procedure
 

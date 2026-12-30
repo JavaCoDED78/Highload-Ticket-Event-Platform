@@ -1,0 +1,262 @@
+{
+  "_comment": "English translations for sprint-plan task cards. Keys are plan task ids / block ids. Missing entries fall back to the Russian plan text with a warning. Keep in sync when the plan changes.",
+  "block_titles": {
+    "1.1": "Documentation framework",
+    "1.2": "Glossary",
+    "1.3": "C4 and module boundaries",
+    "1.4": "State machines",
+    "1.5": "Sequence diagrams",
+    "1.6": "ADR-001-005",
+    "1.7": "Contracts and NFR"
+  },
+  "tasks": {
+    "1.1-01": {
+      "text": "Create the repository and directories `docs/{spec,architecture,adr,diagrams,events,runbooks,templates}`",
+      "done": "directories are in Git"
+    },
+    "1.1-02": {
+      "text": "Place specification v2.14 in `docs/spec/` and add `CHANGELOG.md`",
+      "done": "README links to the specification"
+    },
+    "1.1-03": {
+      "text": "Create the ADR template: context, options, decision, consequences, constraints, migration/rollback, verification tests, owner",
+      "done": "`docs/templates/adr.md` exists"
+    },
+    "1.1-04": {
+      "text": "Create the runbook template: symptom, alert, business risk, diagnosis, actions, escalation",
+      "done": "`docs/templates/runbook.md` exists"
+    },
+    "1.1-05": {
+      "text": "Create the open questions and risks register",
+      "done": "`docs/architecture/risks.md` exists; every entry has an owner"
+    },
+    "1.2-01": {
+      "text": "Define Module, Service, Bounded Context, API role, Worker role",
+      "done": "terms are in `glossary.md`"
+    },
+    "1.2-02": {
+      "text": "Define Hold, Allocation, Sale, Block, Release, Return to sale",
+      "done": "each term states the inventory status"
+    },
+    "1.2-03": {
+      "text": "Define Booking, booking item, `booking_item_unit`, ticket",
+      "done": "the 1-to-N relation is shown"
+    },
+    "1.2-04": {
+      "text": "Define payment attempt, payment operation, `operation_id`, idempotency key, request hash",
+      "done": "the definitions do not overlap"
+    },
+    "1.2-05": {
+      "text": "Define Reconciliation case, unknown outcome, compensation unit",
+      "done": "terms are in the glossary"
+    },
+    "1.3-01": {
+      "text": "Draw the C4 Context diagram: buyer, organizer, admin, scanner, PSP, Keycloak",
+      "done": "Mermaid renders"
+    },
+    "1.3-02": {
+      "text": "Draw the C4 Container diagram: API, Worker, PostgreSQL, Temporal, Keycloak",
+      "done": "every connection is labeled with its protocol"
+    },
+    "1.3-03": {
+      "text": "Draw the dependency diagram of the six modules",
+      "done": "the graph has no cycles and no `payment -> booking` edge"
+    },
+    "1.3-04": {
+      "text": "Build the caller -> owner -> operations table from specification section 7.1",
+      "done": "all specification rows are transferred"
+    },
+    "1.3-05": {
+      "text": "Build the data ownership table from specification section 2.2",
+      "done": "every table has exactly one owner"
+    },
+    "1.3-06": {
+      "text": "Fix `fraud`: inside `booking`, own schema, separate interface",
+      "done": "section exists in `modules.md`"
+    },
+    "1.3-07": {
+      "text": "Fix `operations`: read/admin orchestrator without access to other modules' tables",
+      "done": "section exists in `modules.md`"
+    },
+    "1.4-01": {
+      "text": "Draw the Booking state diagram with all 11 statuses",
+      "done": "all statuses of specification section 5.1 are reachable"
+    },
+    "1.4-02": {
+      "text": "Booking transition table: from, command/event, guard, to, side effects",
+      "done": "terminal statuses have no outgoing regressions"
+    },
+    "1.4-03": {
+      "text": "Booking concurrent-transition table (pay, cancel, expiry, confirm)",
+      "done": "every pair names its winner"
+    },
+    "1.4-04": {
+      "text": "Reserved Seating inventory state diagram",
+      "done": "all transitions of specification section 3.4.3 are covered"
+    },
+    "1.4-05": {
+      "text": "General Admission inventory state diagram in counter terms",
+      "done": "every transition states which counters change"
+    },
+    "1.4-06": {
+      "text": "Reservation state diagram, including `CANCELLED` from an early release",
+      "done": "re-hold from `CANCELLED` is forbidden"
+    },
+    "1.4-07": {
+      "text": "Payment flow state diagram (`AUTHORIZATION_PENDING`, `AUTHORIZED`, `CAPTURE_PENDING`, etc. per specification section 5.2)",
+      "done": "`UNKNOWN` is not terminal"
+    },
+    "1.4-08": {
+      "text": "PaymentOperation state diagram: `CREATED/SENT/SUCCEEDED/FAILED/UNKNOWN/RECONCILIATION_REQUIRED`",
+      "done": "`REQUIRES_ACTION` belongs only to the authorize flow"
+    },
+    "1.4-09": {
+      "text": "Ticket state diagram: `ISSUED/USED/CANCELLED/REFUNDED`",
+      "done": "`USED` does not move to `CANCELLED` automatically"
+    },
+    "1.4-10": {
+      "text": "Event state diagram: `DRAFT -> PUBLISHING -> ON_SALE -> SALES_CLOSED/CANCELLED`",
+      "done": "transitions and initiators are stated"
+    },
+    "1.5-01": {
+      "text": "Diagram: Reserved Seating purchase, happy path",
+      "done": "all operation IDs are labeled"
+    },
+    "1.5-02": {
+      "text": "Diagram: General Admission purchase with `booking_item_units` creation",
+      "done": "the N-units creation transaction is shown"
+    },
+    "1.5-03": {
+      "text": "Diagram: Booking creation + `workflow_command_outbox` + Workflow start",
+      "done": "commit boundaries are marked"
+    },
+    "1.5-04": {
+      "text": "Diagram: payment result via relay -> booking inbox -> command outbox -> Signal",
+      "done": "matches specification section 2.5"
+    },
+    "1.5-05": {
+      "text": "Diagram: release before hold",
+      "done": "outcome `RESERVATION_CANCELLED` without retry"
+    },
+    "1.5-06": {
+      "text": "Diagram: expiry vs allocate race",
+      "done": "exactly one winner"
+    },
+    "1.5-07": {
+      "text": "Diagram: unknown authorize outcome and late `VOID`",
+      "done": "the resource is released only by TTL"
+    },
+    "1.5-08": {
+      "text": "Diagram: unknown capture outcome",
+      "done": "the resource stays `ALLOCATED`"
+    },
+    "1.5-09": {
+      "text": "Diagram: 3-D Secure, browser return without confirmation",
+      "done": "Booking is not `CONFIRMED`"
+    },
+    "1.5-10": {
+      "text": "Diagram: challenge after expiry -> `VOID`",
+      "done": "a foreign reservation is not affected"
+    },
+    "1.5-11": {
+      "text": "Diagram: cancel / pay / capture / `CONFIRMED` race",
+      "done": "the arbitration is shown"
+    },
+    "1.5-12": {
+      "text": "Diagram: refund vs validation",
+      "done": "a single transition out of `ISSUED`"
+    },
+    "1.5-13": {
+      "text": "Diagram: event publication with command retry",
+      "done": "inventory is not duplicated"
+    },
+    "1.5-14": {
+      "text": "Diagram: event cancellation with resumption",
+      "done": "checkpoints are marked"
+    },
+    "1.5-15": {
+      "text": "Diagram: ticket validation by two scanners",
+      "done": "a single `ACCEPTED`"
+    },
+    "1.5-16": {
+      "text": "For every diagram, attach the recovery path after a crash at each commit",
+      "done": "every process has a recovery path"
+    },
+    "1.6-01": {
+      "text": "ADR-001: source of truth, module ownership, PostgreSQL schemas including `fraud` and `operations`",
+      "done": "status Accepted"
+    },
+    "1.6-02": {
+      "text": "ADR-002: Reserved Seating and GA, quantity/unit model",
+      "done": "status Accepted"
+    },
+    "1.6-03": {
+      "text": "ADR-003: Modular Monolith, API/Worker roles, extraction criteria",
+      "done": "criteria are measurable"
+    },
+    "1.6-04": {
+      "text": "ADR-004: authorize/capture, 3-D Secure, unknown outcome",
+      "done": "the outcome -> action table exists"
+    },
+    "1.6-05": {
+      "text": "ADR-005: three idempotency levels (HTTP, Workflow commands, external effects)",
+      "done": "status Accepted"
+    },
+    "1.6-06": {
+      "text": "ADR-005: idempotency record fields, uniqueness of `(scope, idempotency_key)`, retention periods",
+      "done": "retention table per operation type exists"
+    },
+    "1.7-01": {
+      "text": "OpenAPI draft for `catalog`",
+      "done": "passes the OpenAPI linter"
+    },
+    "1.7-02": {
+      "text": "OpenAPI draft for `inventory` (organizer operations and read)",
+      "done": "passes the linter; reserve is not exposed externally"
+    },
+    "1.7-03": {
+      "text": "OpenAPI draft for `booking` (create, get, pay, cancel)",
+      "done": "`202`, `statusUrl`, `Idempotency-Key` are present"
+    },
+    "1.7-04": {
+      "text": "OpenAPI draft for `payment` (get, webhook)",
+      "done": "the webhook accepts the raw body"
+    },
+    "1.7-05": {
+      "text": "OpenAPI draft for `ticketing` (validate)",
+      "done": "`ACCEPTED/ALREADY_USED` codes are present"
+    },
+    "1.7-06": {
+      "text": "Unified error format and domain error code list",
+      "done": "transport and domain outcomes are separated"
+    },
+    "1.7-07": {
+      "text": "Event envelope draft (9 fields of specification section 7.3)",
+      "done": "`docs/events/envelope.md` exists"
+    },
+    "1.7-08": {
+      "text": "Catalog of future event types per module",
+      "done": "each type states producer, aggregate and key"
+    },
+    "1.7-09": {
+      "text": "Draft financial model: accounts and a capture/refund example",
+      "done": "marked 'final in ADR-012'"
+    },
+    "1.7-10": {
+      "text": "Transfer target NFRs of specification section 9.1 into `nfr.md`, marked provisional",
+      "done": "all 7 scenarios are covered"
+    },
+    "1.7-11": {
+      "text": "Number the invariants of section 5.5 and give each a testable formulation",
+      "done": "every invariant has a verification method"
+    },
+    "1.7-12": {
+      "text": "Matrix 'scenarios 1-34 -> sprint -> test class'",
+      "done": "34 rows; scenarios 10/12/18 marked Release 1"
+    },
+    "1.7-13": {
+      "text": "Privacy/retention matrix requirements: categories, purpose, owner, legal basis, term",
+      "done": "matrix template exists"
+    }
+  }
+}

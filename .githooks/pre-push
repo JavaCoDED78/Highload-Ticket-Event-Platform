@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# pre-push: mechanical SOUL-drift gate (recommendation #6).
+#
+# Runs tools/check_soul_sync.sh before every push so kit SOUL drift between
+# the repo canonical (agents/<id>/SOUL.md) and the Hermes runtime profile
+# copies (HERMES_HOME/profiles/<name>/SOUL.md) cannot be landed silently.
+#
+# Why a hook and not CI: the runtime profiles live on the local machine
+# ($LOCALAPPDATA/hermes/profiles) and are NOT present on a GitHub runner, so
+# this check can only be enforced where the profiles exist - i.e. locally, at
+# push time. GitHub CI cannot run it.
+#
+# Behaviour:
+#   - profiles dir missing (fresh clone / non-runtime machine): WARN + allow,
+#     because drift cannot be determined (not the same as "in sync").
+#   - check exit 0 (in sync):                allow push.
+#   - check exit 1 (drift / MISS):           BLOCK push; fix with
+#                                            tools/sync_souls.sh (agent 00 is
+#                                            runtime-canonical, handle by hand).
+#   - check exit 2 (environment error):      WARN + allow.
+#
+# Emergency bypass (discouraged; prefer fixing drift): git push --no-verify
+#
+# Enable on a fresh clone (one time per clone; .githooks is shared by worktrees):
+#   git config core.hooksPath .githooks
+
+set -uo pipefail
+
+# Repo root = top-level of the working tree git checks out for this push.
+REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null)"
+if [ -z "$REPO_ROOT" ]; then
+  echo "pre-push: cannot determine repo root; skipping SOUL sync check" >&2
+  exit 0
+fi
+
+CHECK="$REPO_ROOT/tools/check_soul_sync.sh"
+if [ ! -f "$CHECK" ]; then
+  echo "pre-push: $CHECK not found; skipping SOUL sync check" >&2
+  exit 0
+fi
+
+# Resolve the Hermes profiles dir the same way check_soul_sync.sh does.
+HERMES_HOME="${HERMES_HOME:-$LOCALAPPDATA/hermes}"
+HERMES_HOME="${HERMES_HOME//\\//}"
+PROFILES_DIR="$HERMES_HOME/profiles"
+
+if [ ! -d "$PROFILES_DIR" ]; then
+  echo "pre-push: SOUL sync check SKIPPED - Hermes profiles not found at $PROFILES_DIR" >&2
+  echo "pre-push: (drift cannot be verified on this machine; allowing push)" >&2
+  exit 0
+fi
+
+echo "pre-push: checking SOUL sync (repo agents/<-> $PROFILES_DIR) ..."
+bash "$CHECK"
+rc=$?
+
+case "$rc" in
+  0)
+    exit 0
+    ;;
+  1)
+    {
+      echo ""
+      echo "pre-push: BLOCKED - SOUL drift detected (see DRIFT/MISS lines above)."
+      echo "pre-push:   workers 01-10: repo is canonical  -> bash tools/sync_souls.sh"
+      echo "pre-push:   agent 00:      runtime is canonical -> review, then copy runtime -> repo"
+      echo "pre-push: re-run 'git push' after syncing. Emergency bypass: git push --no-verify"
+    } >&2
+    exit 1
+    ;;
+  *)
+    echo "pre-push: SOUL sync check returned environment error (rc=$rc); allowing push" >&2
+    exit 0
+    ;;
+esac

@@ -42,15 +42,19 @@ flowchart TD
 
 ## 3. Parent item lifecycle
 
-`SELECTED → ANALYSIS_AND_DECOMPOSITION → ACTIVE_EXECUTION → INTEGRATION → QA_VERIFICATION → ACCEPTANCE → DONE`
+Physical state: a parent card stays in `todo` (never dispatched) until acceptance; the Orchestrator tracks the internal phase in a `parent_phase` comment/field:
 
-`BLOCKED` may overlay any non-terminal state. A parent is not complete merely because all implementation child cards are handed off. QA, integration, required approvals and source-plan update must be complete.
+`parent_phase: SELECTED → ANALYSIS_AND_DECOMPOSITION → ACTIVE_EXECUTION → INTEGRATION → QA_VERIFICATION → ACCEPTANCE`, then `done` when the parent DoD is met.
+
+`blocked` may overlay any non-terminal state. A parent is not complete merely because all implementation child cards are handed off. QA, integration, required approvals and source-plan update must be complete.
 
 ## 4. Child assignment lifecycle
 
-`READY_FOR_ASSIGNMENT → ASSIGNED → IN_PROGRESS → AGENT_HANDOFF → ACCEPTED`
+Physical Hermes statuses (authoritative mapping: `config/kanban-board.yaml`):
 
-A correction loop may return a child assignment to `ASSIGNED` or create a new correction child under the same parent. Keep the original findings and rework history. `BLOCKED` overlays the current state.
+`ready (Ready for Assignment / Assigned) → running (In Progress) → review (Agent Handoff, via request-review) → done (Accepted, via orchestrator complete)`
+
+A correction loop may return a child assignment to `ready` (via `request-changes`, still assigned to the worker) or create a new correction child under the same parent. Keep the original findings and rework history. `blocked` overlays the current state. Workers never run `complete` on their own card.
 
 ## 5. Orchestrator checkpoints
 

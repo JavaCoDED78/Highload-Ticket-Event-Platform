@@ -21,6 +21,7 @@
 - [ ] Required tests run and evidence recorded
 - [ ] QA passed
 - [ ] Code review approved (when independently assigned)
+- [ ] For 🔍-flagged tasks: owner line-by-line review approval recorded on card(s)
 - [ ] Blocking findings resolved
 - [ ] Required human approvals recorded
 - [ ] No unresolved blocker

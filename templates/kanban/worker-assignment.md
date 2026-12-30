@@ -7,7 +7,7 @@
 - **Title:** `[bounded outcome]`
 - **Primary owner:** `[one exact agent ID]`
 - **Supporting agents:** `[none or bounded contribution]`
-- **Status:** `READY_FOR_ASSIGNMENT`
+- **Status:** `ready` (Hermes status; logical phase: Ready for Assignment)
 - **Board card:** `[ID/URL]`
 
 ## Objective

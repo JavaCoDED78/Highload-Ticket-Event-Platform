@@ -28,8 +28,9 @@ Do not independently scan the sprint plan for extra work. Use the parent ID and 
 - Do not change contract, schema, Workflow or module boundaries unless the assignment explicitly authorizes it and required approval exists.
 - Do not add unrelated refactoring or dependencies.
 - Run the requested checks and record exact commands/results.
-- Keep your own assignment status current: `Assigned → In Progress → Agent Handoff`.
-- Raise `BLOCKED` immediately if you cannot proceed safely.
+- Keep your own assignment status current: dispatch moves your card to `running`; submit handoff with `hermes kanban request-review <id>` (→ `review`). Never run `complete` on your own card.
+- During long-running operations (Testcontainers, builds, migrations), emit a liveness heartbeat every few minutes: `kanban_heartbeat` tool or `hermes kanban heartbeat <id> --note "<phase>"`.
+- Raise `blocked` immediately if you cannot proceed safely.
 
 You may not assign another agent. You may recommend a specialist, but the Orchestrator makes the assignment.
 

@@ -1,40 +1,137 @@
-# Provider-neutral Kanban configuration example.
+# Kanban board configuration — mapped to actual Hermes Kanban statuses.
+#
+# Hermes statuses are the ONLY real board states:
+#   triage | todo | scheduled | ready | running | blocked | review | done | archived
+# The logical phases from KANBAN_BOARD_POLICY.md are realized as Hermes
+# statuses plus card fields/comments. This file is the authoritative mapping;
+# agents must not invent intermediate board states.
 board:
   name: ticket-platform-agent-delivery
+  slug: highload-ticket-platform    # hermes kanban board slug (current)
+  provider: hermes-kanban            # hermes kanban CLI + gateway daemon
   source_plan: docs/plan/sprints_v2_14.md
   active_parent_limit: 1
-  worker_self_assignment: false
+  worker_self_assignment: false      # enforced by manual dispatch gate + prompts
   parent_owner: 00-tech-lead-orchestrator
-  columns:
+  # Runtime profile for the orchestrator session: `default`
+  # (kanban.orchestrator_profile). Parents are never dispatched;
+  # only this session selects the next plan item.
+
+dispatch:
+  mode: manual                       # kanban.dispatch_in_gateway=false
+  command: hermes kanban dispatch --max 1
+  wrapper: tools/dispatch_next.py
+  seeding: tools/seed_tasks.py       # creates --triage cards, then specifies
+
+# Logical phase -> Hermes status.
+# Child cards physically move only through Hermes statuses.
+hermes_status_mapping:
+  triage:
+    meaning: "Card created, spec not yet finalized; not spawnable."
+    used_for: "Newly seeded child cards before `hermes kanban specify <id>`."
+    exit: "specify -> ready"
+  todo:
+    meaning: "Queued, not spawnable."
+    used_for:
+      - "Parent cards in every non-terminal phase (see parent_phases below)."
+      - "Child cards with unmet dependencies (auto-returns here until parents done)."
+      - "Cards returned by request-changes needing rework before re-dispatch."
+    exit: "orchestrator dispatch per dispatcher lane rules"
+  scheduled:
+    meaning: "Parked waiting on a time or external event."
+    used_for: "Unused by default in this project."
+  ready:
+    meaning: "Fully specified, assigned, spawnable."
+    used_for:
+      - "Child cards in logical phases 'Ready for Assignment' and 'Assigned'
+        (assignment happens at creation via --assignee; dispatch is the gate)."
+    exit: "dispatch spawns worker -> running"
+  running:
+    meaning: "Worker session actively executing the card."
+    used_for: "Child cards in logical phase 'In Progress'."
+    exit:
+      - "worker `hermes kanban request-review <id>` -> review (normal handoff)"
+      - "worker `hermes kanban block <id>` -> blocked (overlay)"
+      - "crash/timeout -> dispatcher reclaim/block policy"
+  blocked:
+    meaning: "Overlay; preserves the previous phase, requires a blocker record
+      (what, evidence, owner, next action, decision needed)."
+    used_for: "Any non-terminal phase of parent or child cards."
+    exit: "orchestrator unblock after verifying resolution -> todo/ready"
+  review:
+    meaning: "Agent handoff submitted with evidence; awaiting acceptance.
+      Do NOT dispatch a review-lane run casually: dispatching a review task
+      re-spawns its CURRENT assignee with sdlc-review force-loaded."
+    used_for:
+      - "Child cards in logical phase 'Agent Handoff' (after request-review)."
+      - "Optional on-demand code review: orchestrator reassigns the card to
+        code-reviewer first, then dispatches (review lane)."
+    exit:
+      - "Orchestrator verified diff + evidence -> `hermes kanban complete <id>` -> done"
+      - "CHANGES REQUIRED -> `hermes kanban request-changes <id>` -> ready/todo,
+        still assigned to the worker (reassign back before a fix-round dispatch)"
+  done:
+    meaning: "Terminal. Child card accepted, or parent after parent DoD."
+    note: "Only the Orchestrator completes; workers never self-complete into done."
+  archived:
+    meaning: "Hidden from the board; keeps history unless `archive --rm`."
+    note: "Destructive relative to board visibility — requires explicit
+      project-owner approval. Never used as routine cleanup."
+
+# Parent cards are never dispatched and stay in `todo` until acceptance.
+# Their internal phases have no dedicated Hermes status; the Orchestrator
+# tracks them via a card comment/field `parent_phase`:
+parent_phases:
+  mechanism: "card field/comment `parent_phase`, updated by the Orchestrator"
+  phases:
     - Selected
     - Analysis & Decomposition
-    - Ready for Assignment
-    - Assigned
-    - In Progress
-    - Agent Handoff
+    - Active Execution
     - Integration
     - QA Verification
     - Acceptance
-    - Done
-  overlays:
-    - BLOCKED
-  initial_wip:
-    active_parent: 1
-    implementation_per_worker: 1
-    qa_per_agent: 1
-    review_per_agent: 1
-    implementation_children_in_progress: 3
-  fields:
-    parent_plan_item_id: required
-    source_path: required
-    source_sprint_heading: required
-    source_task_label: required
-    source_commit_sha: required
-    primary_owner: required_for_child
-    allowed_paths: required_for_child
-    forbidden_paths: required_for_child
-    dependencies: required
-    acceptance_criteria: required
-    handoff_link: required_before_agent_handoff_exit
-    blocker_owner: required_when_blocked
-    blocker_next_action: required_when_blocked
+  done_transition: "parent DoD met + plan checkbox ticked -> done"
+
+# Child card logical phases (KANBAN_BOARD_POLICY.md) realized in Hermes:
+child_phase_mapping:
+  ready_for_assignment: ready
+  assigned: ready            # assignee set at creation; dispatch is the gate
+  in_progress: running
+  agent_handoff: review      # entered via request-review, never via complete
+  accepted: done             # entered via complete after Orchestrator verification
+
+# Worker completion contract (enforced by card body, backstopped by Orchestrator):
+#   worker: request-review with handoff summary (files, commands, results)
+#   worker must NOT run `complete` on its own card
+#   orchestrator: verify actual diff + evidence, then complete or request-changes
+
+overlays:
+  - blocked
+
+initial_wip:
+  # Pilot rule: dispatch stays --max 1 (tools/dispatch_next.py default)
+  # until the first real plan block is accepted on the
+  # highload-ticket-platform board. Raising the cap requires a
+  # recorded reason (first-pass rate and rework evidence).
+  active_parent: 1
+  implementation_per_worker: 1
+  qa_per_agent: 1
+  review_per_agent: 1
+  implementation_children_in_progress: 3   # running child cards, max
+
+fields:
+  parent_plan_item_id: required
+  source_path: required
+  source_sprint_heading: required
+  source_task_label: required
+  source_commit_sha: required
+  primary_owner: required_for_child
+  allowed_paths: required_for_child
+  forbidden_paths: required_for_child
+  dependencies: required
+  acceptance_criteria: required
+  review_required: required_when_plan_task_has_review_flag   # owner line-by-line review before Done
+  parent_phase: required_for_parent
+  handoff_link: required_before_review_exit
+  blocker_owner: required_when_blocked
+  blocker_next_action: required_when_blocked

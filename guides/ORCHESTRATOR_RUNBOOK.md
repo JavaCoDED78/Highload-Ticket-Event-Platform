@@ -6,11 +6,13 @@
 ## 1. Start-of-cycle checklist
 
 1. Read root `AGENTS.md`, this runbook and the latest board state.
-2. Verify the repository branch and commit.
-3. Verify `docs/plan/sprints_v2_14.md` exists.
-4. Check whether a parent item is already active. If yes, resume it; do not select another.
-5. If no parent is active, identify the first incomplete item in the plan's defined order.
-6. Record its exact source reference and selected commit SHA.
+2. Run the permissions audit over the recent window and post it on the active parent card: `python tools/audit_permissions.py --since-days 7 --post-to <parent-id>` (whole board if no parent is active yet). ERROR findings must be resolved or explicitly accepted by the project owner before new work is dispatched; the audit replays board events against `config/agent-permissions.yaml` because the platform does not enforce the matrix mechanically.
+3. Collect the flow-metrics snapshot: `python tools/collect_metrics.py` appends one timestamped record (WIP and work-item age, lead/cycle/queue time, throughput, rework rate and first-pass yield) to `docs/metrics/kanban_metrics.jsonl`; inspect the printed summary for queues, blockers, aging and rework per the `KANBAN_METRICS.md` review cadence.
+4. Verify the repository branch and commit.
+5. Verify `docs/plan/sprints_v2_14.md` exists.
+6. Check whether a parent item is already active. If yes, resume it; do not select another.
+7. If no parent is active, identify the first incomplete item in the plan's defined order.
+8. Record its exact source reference and selected commit SHA.
 
 ## 2. Select exactly one source-plan item
 
@@ -32,7 +34,13 @@ Inspect:
 
 Classify the work and decide which roles are actually required. Do not activate all agents for every task.
 
-Create the smallest useful child assignments. Typical child categories:
+Create the smallest useful child assignments. **Default granularity is the
+plan block, not the atomic task:** the sprint plan defines a block as "one PR
+or several small ones" with tasks executed top-down. One child card per block
+keeps ceremony (card, handoff, acceptance) proportional; 810 per-task cards
+would make overhead dominant. Use per-task cards only when a block is too
+large for one work session/PR, or when the Orchestrator explicitly decides so
+(`tools/seed_tasks.py --granularity task`). Typical child categories:
 
 - architecture/domain analysis (when needed);
 - contract/schema/database design (when needed);
@@ -71,12 +79,22 @@ For every child assignment:
 
 Do not write vague assignments such as "help with Inventory". Write a bounded outcome, for example: "Implement the Inventory application operation against contract INV-HOLD-v1; edit only the assigned Inventory application files; add unit tests; do not modify migration or Workflow files."
 
+### Review-flag rule (plan 🔍)
+
+The sprint plan marks tasks that require the project owner's line-by-line diff review (🔍; 390 of 810 tasks). At decomposition, check the flag for every selected task (see `tools/plan_manifest.json`, field `review`, or the plan line itself):
+
+1. For a 🔍-flagged task, record `review_required: true` on the child card (and on the parent if the whole block is 🔍).
+2. `tools/seed_tasks.py` embeds the review-gate section into the card body automatically for flagged tasks.
+3. Before ticking the plan checkbox or moving the card to `done`, the Orchestrator must verify that the owner's line-by-line review approval is recorded as a card comment. Agent self-review or Orchestrator verification alone does NOT satisfy a 🔍 flag.
+4. Suggested order for 🔍 tasks: worker handoff → Orchestrator verifies diff → owner line-by-line review recorded on the card → PR merge → Done + checkbox.
+
 ## 6. Control execution
 
 - Keep one active top-level sprint item.
 - Keep one active implementation assignment per worker.
 - Parallelize child assignments only when their contracts and write sets are independent.
 - Inspect progress through board updates and handoffs; do not ask for repeated status messages when a card is current.
+- Check liveness of running workers: `python tools/check_stale_workers.py` flags every `running` card whose freshest heartbeat/start signal exceeds the threshold (default 15 min; workers heartbeat every few minutes on long operations). A stale card is a hung-worker candidate: inspect board events and the handoff, then `hermes kanban reclaim <id>` and re-dispatch if confirmed stuck. A silent worker is not automatically dead.
 - When a worker reports a blocker, validate the blocker and assign an owner/next action.
 - Do not let an agent silently expand scope or edit unassigned paths.
 
@@ -109,6 +127,8 @@ The Orchestrator must inspect the actual diff or relevant repository state where
 
 Before `Done`, verify:
 
+- run the permissions audit over the parent's lifetime window (`python tools/audit_permissions.py --since-days <N> --post-to <parent-id>`); every ERROR must be resolved or explicitly accepted by the project owner, and the posted report is part of the acceptance record;
+- record parent lead time, rework reasons and noteworthy lessons as a comment on the parent card (`KANBAN_METRICS.md` review cadence): board-level rework/throughput context comes from the latest `tools/collect_metrics.py` snapshot, the in-flight parent's elapsed time from its `work_item_age` entry;
 - all child assignments are accepted/closed;
 - acceptance criteria are met;
 - required tests ran and evidence is attached;
