@@ -21,8 +21,18 @@ Exit codes: 0 = no ERROR findings (warnings may exist), 1 = ERROR findings,
 Attribution limits (Hermes platform): `archived`, `specified`, `unblocked`
 and reassign events do not record the acting profile. They are counted in
 the report as "not attributable" instead of being silently passed; the
-Orchestrator must record accept/archive decisions as card comments so the
+Orchestrator must record accept/archive/unblock decisions as card comments so the
 human-readable trail exists.
+
+Completion attribution: `hermes kanban complete` run from a terminal creates
+a fresh `task_runs` row attributed to the card's assignee (no worker pid /
+claim lock) and records no actor. That attribution is a platform artifact,
+not evidence of self-approval: `check_self_approval` suppresses the finding
+only when the completion run is such a CLI artifact AND its metadata names
+an orchestrator/owner `accepted_by` different from the handoff author AND
+an orchestrator/owner acceptance comment exists after the handoff. A
+completion closed inside a real worker session (pid/claim lock present)
+always flags, metadata or not.
 
 Parent-card detection: a card with children in `task_links` is only treated
 as a true sprint parent (never-dispatch rule) when it carries the
@@ -151,12 +161,20 @@ def load_data(audit: Audit, task_filter: str | None, since_ts: int | None) -> di
     events = [dict(r) for r in conn.execute(q, params)]
 
     runs = {r["id"]: dict(r) for r in conn.execute("SELECT * FROM task_runs")}
+    # Acceptance corroboration for CLI completions (see check_self_approval).
+    cq = "SELECT * FROM task_comments"
+    if task_filter:
+        cq += " WHERE task_id = ?"
+        comments = [dict(r) for r in conn.execute(cq, (task_filter,))]
+    else:
+        comments = [dict(r) for r in conn.execute(cq)]
     # True sprint parents are marked with a `parent_phase` comment
     # (config/kanban-board.yaml). Cards merely linked as predecessors in a
     # dependency chain are worker cards and may legitimately be dispatched.
     parents = {r["task_id"] for r in conn.execute(
         "SELECT DISTINCT task_id FROM task_comments WHERE body LIKE '%parent_phase%'")}
-    return {"tasks": tasks, "events": events, "runs": runs, "parents": parents}
+    return {"tasks": tasks, "events": events, "runs": runs, "parents": parents,
+            "comments": comments}
 
 
 def run_profile(data: dict, event: dict) -> str | None:
@@ -232,15 +250,44 @@ def check_parent_dispatch(audit: Audit, data: dict) -> None:
                         f"dispatched; they are tracked via parent_phase comments)", ev["id"])
 
 
+def _is_cli_completion_run(run: dict | None) -> bool:
+    # A terminal `hermes kanban complete` creates a fresh run with no worker
+    # session behind it; a worker closing its own card reuses its claimed
+    # run, which carries a pid / claim lock. Unknown runs are not CLI runs.
+    if not run:
+        return False
+    return (not run.get("worker_pid") and not run.get("claim_lock")
+            and not run.get("worker_started_at"))
+
+
+def _has_acceptance_comment(data: dict, task_id: str, after_ts: int | None) -> bool:
+    for comment in data.get("comments", []):
+        if comment.get("task_id") != task_id:
+            continue
+        if after_ts is not None and (comment.get("created_at") or 0) <= after_ts:
+            continue
+        if classify(comment.get("author")) not in ("orchestrator", "owner"):
+            continue
+        if "accept" in (comment.get("body") or "").lower():
+            return True
+    return False
+
+
 def check_self_approval(audit: Audit, data: dict) -> None:
     # agent-permissions.yaml: qa_and_review.approve_own_implementation = false.
-    handoffs: dict[str, list[tuple[int, str]]] = {}
+    # CLI completions are attributed to the assignee by the platform (see
+    # module docstring): flag them only when the acceptance is not
+    # corroborated by an orchestrator/owner `accepted_by` in the run
+    # metadata plus an orchestrator/owner acceptance comment after the
+    # handoff. Completions from a real worker session always flag.
+    handoffs: dict[str, list[tuple[int, str, int | None]]] = {}
     for ev in data["events"]:
         if ev["kind"] != "review_requested":
             continue
         profile = run_profile(data, ev)
         if profile:
-            handoffs.setdefault(ev["task_id"], []).append((ev["id"], profile))
+            handoffs.setdefault(ev["task_id"], []).append(
+                (ev["id"], profile, ev.get("created_at")))
 
     for task_id, pairs in handoffs.items():
         for ev in data["events"]:
@@ -249,12 +296,35 @@ def check_self_approval(audit: Audit, data: dict) -> None:
             profile = run_profile(data, ev)
             if not profile:
                 continue
-            for handoff_id, handoff_profile in pairs:
-                if ev["id"] > handoff_id and profile == handoff_profile:
-                    audit.error("self_approval", task_id,
-                                f"profile '{profile}' both submitted the handoff "
-                                f"(event #{handoff_id}) and closed the card run "
-                                f"(event #{ev['id']}); approve_own_implementation=false", ev["id"])
+            run = data["runs"].get(ev.get("run_id")) if ev.get("run_id") else None
+            accepted_by = payload_of(run.get("metadata") if run else None).get("accepted_by")
+            for handoff_id, handoff_profile, handoff_ts in pairs:
+                if ev["id"] <= handoff_id or profile != handoff_profile:
+                    continue
+                if (_is_cli_completion_run(run)
+                        and classify(accepted_by) in ("orchestrator", "owner")
+                        and accepted_by != handoff_profile
+                        and _has_acceptance_comment(data, task_id, handoff_ts)):
+                    audit.info.append(
+                        f"completion {task_id} (event #{ev['id']}) attributed to "
+                        f"assignee '{profile}' by the platform (CLI complete); "
+                        f"acceptance corroborated by metadata accepted_by="
+                        f"{accepted_by!r} and an orchestrator acceptance comment "
+                        f"after handoff event #{handoff_id}")
+                    continue
+                if _is_cli_completion_run(run) and not accepted_by:
+                    detail = (f"profile '{profile}' both submitted the handoff "
+                              f"(event #{handoff_id}) and closed the card run "
+                              f"(event #{ev['id']}); approve_own_implementation=false. "
+                              f"CLI completions are attributed to the assignee by "
+                              f"the platform - if this was an Orchestrator "
+                              f"acceptance, record metadata accepted_by and an "
+                              f"acceptance comment on the card")
+                else:
+                    detail = (f"profile '{profile}' both submitted the handoff "
+                              f"(event #{handoff_id}) and closed the card run "
+                              f"(event #{ev['id']}); approve_own_implementation=false")
+                audit.error("self_approval", task_id, detail, ev["id"])
 
 
 def check_comments(audit: Audit, data: dict) -> None:
