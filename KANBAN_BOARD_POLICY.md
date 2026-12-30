@@ -28,7 +28,7 @@ A single Kanban product may use different visual names, but the semantics and pe
 
 Use two levels:
 
-- **Parent card:** mirrors one exact top-level item from `docs1/plan/sprints_v2_14.md`. It represents the overall plan item and remains the single active parent.
+- **Parent card:** mirrors one exact top-level item from `docs/plan/sprints_v2_14.md`. It represents the overall plan item and remains the single active parent.
 - **Child assignment card:** represents a bounded piece of work assigned to one named agent (implementation, design, migration, QA, review, documentation, etc.).
 
 The parent card is never assigned to a pool of agents. It is owned by the Orchestrator. Each child card has exactly one `Primary Owner`; supporting agents are advisory and do not share accountability.

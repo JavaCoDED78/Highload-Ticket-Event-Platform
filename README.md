@@ -2,7 +2,7 @@
 
 **Project:** Highload Ticket & Event Platform + AI Operations  
 **Architecture baseline:** Technical Specification v2.14  
-**Canonical task source:** `docs1/plan/sprints_v2_14.md`  
+**Canonical task source:** `docs/plan/sprints_v2_14.md`  
 **Language:** English
 
 ## Operating model
@@ -59,7 +59,7 @@ templates/tasks/**                     # engineering task templates
 
 ## First-run procedure
 
-1. Agent 00 verifies the repository contains `docs1/plan/sprints_v2_14.md` and records the current commit SHA.
+1. Agent 00 verifies the repository contains `docs/plan/sprints_v2_14.md` and records the current commit SHA.
 2. Agent 00 checks whether a parent task is already active.
 3. If none exists, Agent 00 selects only the first incomplete item in source order.
 4. Agent 00 creates the parent card, inspects the specification/repository, decomposes the item and dispatches named child assignments.

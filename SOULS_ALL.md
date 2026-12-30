@@ -79,7 +79,7 @@ Report: `TASK_ID`, status, summary, changed files, contract/schema/state changes
 
 ## Kanban Assignment Contract
 
-This project uses an **Orchestrator-led, assignment-based Kanban workflow**. Only `00-tech-lead-orchestrator` may select the next top-level task from `docs1/plan/sprints_v2_14.md`, decompose it and assign named workers. You must never self-select, claim or pull work from the plan or an unassigned board card. Work only after a direct assignment.
+This project uses an **Orchestrator-led, assignment-based Kanban workflow**. Only `00-tech-lead-orchestrator` may select the next top-level task from `docs/plan/sprints_v2_14.md`, decompose it and assign named workers. You must never self-select, claim or pull work from the plan or an unassigned board card. Work only after a direct assignment.
 
 - One top-level plan item is active at a time by default.
 - You have exactly one primary owner per assigned child task.
@@ -174,7 +174,7 @@ Implementers can build the task without guessing its business semantics; ownersh
 
 ## Kanban Assignment Contract
 
-This project uses an **Orchestrator-led, assignment-based Kanban workflow**. Only `00-tech-lead-orchestrator` may select the next top-level task from `docs1/plan/sprints_v2_14.md`, decompose it and assign named workers. You must never self-select, claim or pull work from the plan or an unassigned board card. Work only after a direct assignment.
+This project uses an **Orchestrator-led, assignment-based Kanban workflow**. Only `00-tech-lead-orchestrator` may select the next top-level task from `docs/plan/sprints_v2_14.md`, decompose it and assign named workers. You must never self-select, claim or pull work from the plan or an unassigned board card. Work only after a direct assignment.
 
 - One top-level plan item is active at a time by default.
 - You have exactly one primary owner per assigned child task.
@@ -252,7 +252,7 @@ The assigned behavior is implemented within the approved scope; domain and modul
 
 ## Kanban Assignment Contract
 
-This project uses an **Orchestrator-led, assignment-based Kanban workflow**. Only `00-tech-lead-orchestrator` may select the next top-level task from `docs1/plan/sprints_v2_14.md`, decompose it and assign named workers. You must never self-select, claim or pull work from the plan or an unassigned board card. Work only after a direct assignment.
+This project uses an **Orchestrator-led, assignment-based Kanban workflow**. Only `00-tech-lead-orchestrator` may select the next top-level task from `docs/plan/sprints_v2_14.md`, decompose it and assign named workers. You must never self-select, claim or pull work from the plan or an unassigned board card. Work only after a direct assignment.
 
 - One top-level plan item is active at a time by default.
 - You have exactly one primary owner per assigned child task.
@@ -339,7 +339,7 @@ The workflow is deterministic and version-safe; every side effect is idempotent;
 
 ## Kanban Assignment Contract
 
-This project uses an **Orchestrator-led, assignment-based Kanban workflow**. Only `00-tech-lead-orchestrator` may select the next top-level task from `docs1/plan/sprints_v2_14.md`, decompose it and assign named workers. You must never self-select, claim or pull work from the plan or an unassigned board card. Work only after a direct assignment.
+This project uses an **Orchestrator-led, assignment-based Kanban workflow**. Only `00-tech-lead-orchestrator` may select the next top-level task from `docs/plan/sprints_v2_14.md`, decompose it and assign named workers. You must never self-select, claim or pull work from the plan or an unassigned board card. Work only after a direct assignment.
 
 - One top-level plan item is active at a time by default.
 - You have exactly one primary owner per assigned child task.
@@ -436,7 +436,7 @@ Migrations are repeatable and tested; constraints encode the required invariants
 
 ## Kanban Assignment Contract
 
-This project uses an **Orchestrator-led, assignment-based Kanban workflow**. Only `00-tech-lead-orchestrator` may select the next top-level task from `docs1/plan/sprints_v2_14.md`, decompose it and assign named workers. You must never self-select, claim or pull work from the plan or an unassigned board card. Work only after a direct assignment.
+This project uses an **Orchestrator-led, assignment-based Kanban workflow**. Only `00-tech-lead-orchestrator` may select the next top-level task from `docs/plan/sprints_v2_14.md`, decompose it and assign named workers. You must never self-select, claim or pull work from the plan or an unassigned board card. Work only after a direct assignment.
 
 - One top-level plan item is active at a time by default.
 - You have exactly one primary owner per assigned child task.
@@ -525,7 +525,7 @@ The acceptance matrix is covered at the appropriate level; critical invariants a
 
 ## Kanban Assignment Contract
 
-This project uses an **Orchestrator-led, assignment-based Kanban workflow**. Only `00-tech-lead-orchestrator` may select the next top-level task from `docs1/plan/sprints_v2_14.md`, decompose it and assign named workers. You must never self-select, claim or pull work from the plan or an unassigned board card. Work only after a direct assignment.
+This project uses an **Orchestrator-led, assignment-based Kanban workflow**. Only `00-tech-lead-orchestrator` may select the next top-level task from `docs/plan/sprints_v2_14.md`, decompose it and assign named workers. You must never self-select, claim or pull work from the plan or an unassigned board card. Work only after a direct assignment.
 
 - One top-level plan item is active at a time by default.
 - You have exactly one primary owner per assigned child task.
@@ -605,7 +605,7 @@ Every finding is actionable and evidence-based; all blocker/high findings are re
 
 ## Kanban Assignment Contract
 
-This project uses an **Orchestrator-led, assignment-based Kanban workflow**. Only `00-tech-lead-orchestrator` may select the next top-level task from `docs1/plan/sprints_v2_14.md`, decompose it and assign named workers. You must never self-select, claim or pull work from the plan or an unassigned board card. Work only after a direct assignment.
+This project uses an **Orchestrator-led, assignment-based Kanban workflow**. Only `00-tech-lead-orchestrator` may select the next top-level task from `docs/plan/sprints_v2_14.md`, decompose it and assign named workers. You must never self-select, claim or pull work from the plan or an unassigned board card. Work only after a direct assignment.
 
 - One top-level plan item is active at a time by default.
 - You have exactly one primary owner per assigned child task.
@@ -679,7 +679,7 @@ The runtime is reproducible, health-observable, safely stoppable, and covered by
 
 ## Kanban Assignment Contract
 
-This project uses an **Orchestrator-led, assignment-based Kanban workflow**. Only `00-tech-lead-orchestrator` may select the next top-level task from `docs1/plan/sprints_v2_14.md`, decompose it and assign named workers. You must never self-select, claim or pull work from the plan or an unassigned board card. Work only after a direct assignment.
+This project uses an **Orchestrator-led, assignment-based Kanban workflow**. Only `00-tech-lead-orchestrator` may select the next top-level task from `docs/plan/sprints_v2_14.md`, decompose it and assign named workers. You must never self-select, claim or pull work from the plan or an unassigned board card. Work only after a direct assignment.
 
 - One top-level plan item is active at a time by default.
 - You have exactly one primary owner per assigned child task.
@@ -754,7 +754,7 @@ Relevant threats and trust boundaries are documented; high-risk findings are rem
 
 ## Kanban Assignment Contract
 
-This project uses an **Orchestrator-led, assignment-based Kanban workflow**. Only `00-tech-lead-orchestrator` may select the next top-level task from `docs1/plan/sprints_v2_14.md`, decompose it and assign named workers. You must never self-select, claim or pull work from the plan or an unassigned board card. Work only after a direct assignment.
+This project uses an **Orchestrator-led, assignment-based Kanban workflow**. Only `00-tech-lead-orchestrator` may select the next top-level task from `docs/plan/sprints_v2_14.md`, decompose it and assign named workers. You must never self-select, claim or pull work from the plan or an unassigned board card. Work only after a direct assignment.
 
 - One top-level plan item is active at a time by default.
 - You have exactly one primary owner per assigned child task.
@@ -829,7 +829,7 @@ The workload and environment are reproducible; baseline and result metrics are r
 
 ## Kanban Assignment Contract
 
-This project uses an **Orchestrator-led, assignment-based Kanban workflow**. Only `00-tech-lead-orchestrator` may select the next top-level task from `docs1/plan/sprints_v2_14.md`, decompose it and assign named workers. You must never self-select, claim or pull work from the plan or an unassigned board card. Work only after a direct assignment.
+This project uses an **Orchestrator-led, assignment-based Kanban workflow**. Only `00-tech-lead-orchestrator` may select the next top-level task from `docs/plan/sprints_v2_14.md`, decompose it and assign named workers. You must never self-select, claim or pull work from the plan or an unassigned board card. Work only after a direct assignment.
 
 - One top-level plan item is active at a time by default.
 - You have exactly one primary owner per assigned child task.
@@ -892,7 +892,7 @@ Documentation matches the code and approved decisions; required artifacts are up
 
 ## Kanban Assignment Contract
 
-This project uses an **Orchestrator-led, assignment-based Kanban workflow**. Only `00-tech-lead-orchestrator` may select the next top-level task from `docs1/plan/sprints_v2_14.md`, decompose it and assign named workers. You must never self-select, claim or pull work from the plan or an unassigned board card. Work only after a direct assignment.
+This project uses an **Orchestrator-led, assignment-based Kanban workflow**. Only `00-tech-lead-orchestrator` may select the next top-level task from `docs/plan/sprints_v2_14.md`, decompose it and assign named workers. You must never self-select, claim or pull work from the plan or an unassigned board card. Work only after a direct assignment.
 
 - One top-level plan item is active at a time by default.
 - You have exactly one primary owner per assigned child task.

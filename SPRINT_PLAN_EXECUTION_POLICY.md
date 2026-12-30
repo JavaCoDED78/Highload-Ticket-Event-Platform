@@ -1,13 +1,13 @@
 # Sprint Plan Execution Policy
 
-**Canonical source plan:** `docs1/plan/sprints_v2_14.md`  
+**Canonical source plan:** `docs/plan/sprints_v2_14.md`  
 **Architecture baseline:** Technical Specification v2.14
 
 ## 1. Purpose and authority
 
 The sprint plan is the ordered source backlog for implementation work. The Kanban board is the execution-control view. The two have different responsibilities:
 
-- `docs1/plan/sprints_v2_14.md` defines the planned work, its wording, grouping and order.
+- `docs/plan/sprints_v2_14.md` defines the planned work, its wording, grouping and order.
 - The Kanban board records the currently selected plan item, decomposition, assignment, execution state, evidence, blockers and acceptance.
 - The approved v2.14 specification and accepted ADRs define architecture and correctness constraints.
 
@@ -64,7 +64,7 @@ If any condition is not met, serialize the work. Parallelism is a deliberate Orc
 
 Every parent card must preserve an exact reference to the source plan:
 
-- source path: `docs1/plan/sprints_v2_14.md`;
+- source path: `docs/plan/sprints_v2_14.md`;
 - sprint heading;
 - exact task label/number as written in the file;
 - source line range or a short exact quoted heading/task label;

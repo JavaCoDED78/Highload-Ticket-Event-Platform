@@ -14,7 +14,7 @@ This is an **Orchestrator-led, assignment-based Kanban system**.
 
 ```mermaid
 flowchart TD
-    A[docs1/plan/sprints_v2_14.md] --> B[Orchestrator selects next incomplete item]
+    A[docs/plan/sprints_v2_14.md] --> B[Orchestrator selects next incomplete item]
     B --> C[Parent card: Selected]
     C --> D[Analysis and decomposition]
     D --> E{Design or approval needed?}

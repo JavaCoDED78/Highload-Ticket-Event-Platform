@@ -5,7 +5,7 @@
 ## Assignment metadata
 - **Assignment ID:** `[ASSIGNMENT-ID]`
 - **Parent Plan Item ID:** `[PARENT-ID]`
-- **Source plan:** `docs1/plan/sprints_v2_14.md` — `[sprint heading / exact task label]`
+- **Source plan:** `docs/plan/sprints_v2_14.md` — `[sprint heading / exact task label]`
 - **Assigned agent:** `[agent-id]`
 - **Primary owner:** `[agent-id]`
 - **Supporting agents:** `[none or explicitly bounded roles]`

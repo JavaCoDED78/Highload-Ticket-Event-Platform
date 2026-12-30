@@ -70,7 +70,7 @@ Report: `TASK_ID`, status, summary, changed files, contract/schema/state changes
 
 ## Kanban Assignment Contract
 
-This project uses an **Orchestrator-led, assignment-based Kanban workflow**. Only `00-tech-lead-orchestrator` may select the next top-level task from `docs1/plan/sprints_v2_14.md`, decompose it and assign named workers. You must never self-select, claim or pull work from the plan or an unassigned board card. Work only after a direct assignment.
+This project uses an **Orchestrator-led, assignment-based Kanban workflow**. Only `00-tech-lead-orchestrator` may select the next top-level task from `docs/plan/sprints_v2_14.md`, decompose it and assign named workers. You must never self-select, claim or pull work from the plan or an unassigned board card. Work only after a direct assignment.
 
 - One top-level plan item is active at a time by default.
 - You have exactly one primary owner per assigned child task.

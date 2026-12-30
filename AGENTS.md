@@ -8,7 +8,7 @@ These instructions apply to the entire repository. More specific `AGENTS.md` fil
 
 ## 0. Mandatory Orchestrator-led Kanban execution model
 
-The canonical ordered task source is `docs1/plan/sprints_v2_14.md`. **Only `00-tech-lead-orchestrator` may read this plan to select the next top-level task, create the parent card, decompose it and assign named agents.** Workers must never self-select, claim or pull tasks from the plan or unassigned Kanban cards.
+The canonical ordered task source is `docs/plan/sprints_v2_14.md`. **Only `00-tech-lead-orchestrator` may read this plan to select the next top-level task, create the parent card, decompose it and assign named agents.** Workers must never self-select, claim or pull tasks from the plan or unassigned Kanban cards.
 
 By default, exactly one top-level sprint-plan item is active. The Orchestrator must complete its analysis, child assignments, integration, QA, review, acceptance and required approvals before selecting the next item. A blocked parent is not skipped without explicit project-owner approval. Parallel child assignments are allowed only inside the active parent, with frozen contracts, non-overlapping write sets, clear dependencies and an Orchestrator-approved integration plan.
 

@@ -1,4 +1,4 @@
-> **Kanban note:** This is an illustrative engineering child-task example, not a claim that this exact item exists in `docs1/plan/sprints_v2_14.md`. It may be activated only if the Orchestrator selects a matching source-plan item and directly assigns it.
+> **Kanban note:** This is an illustrative engineering child-task example, not a claim that this exact item exists in `docs/plan/sprints_v2_14.md`. It may be activated only if the Orchestrator selects a matching source-plan item and directly assigns it.
 
 # Example Feature Task — Reserved Seating Inventory Hold
 

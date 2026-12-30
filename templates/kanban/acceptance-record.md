@@ -1,7 +1,7 @@
 # Parent Acceptance Record
 
 - Parent Plan Item ID: `[ID]`
-- Source: `docs1/plan/sprints_v2_14.md` / `[sprint and item]`
+- Source: `docs/plan/sprints_v2_14.md` / `[sprint and item]`
 - Accepted by: `00-tech-lead-orchestrator`
 - Human approver(s): `[names/roles or N/A]`
 - Acceptance timestamp: `[timestamp]`

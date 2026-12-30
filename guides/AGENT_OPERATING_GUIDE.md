@@ -2,7 +2,7 @@
 
 **Project:** Highload Ticket & Event Platform + AI Operations  
 **Specification baseline:** Technical Specification v2.14  
-**Canonical task source:** `docs1/plan/sprints_v2_14.md`  
+**Canonical task source:** `docs/plan/sprints_v2_14.md`  
 **Operating model:** Orchestrator-selected, agent-assigned Kanban
 
 ## 1. Purpose
@@ -15,7 +15,7 @@ The Kanban board is used to manage the active task, child assignments, dependenc
 
 | Concern | Authority |
 |---|---|
-| What task comes next and its planned scope | `docs1/plan/sprints_v2_14.md` |
+| What task comes next and its planned scope | `docs/plan/sprints_v2_14.md` |
 | Architecture, domain rules and correctness | Approved v2.14 specification and accepted ADRs |
 | Execution state, ownership, blockers and handoffs | Kanban board |
 | What is actually implemented and verified | Repository, diff, test/CI output and linked artifacts |

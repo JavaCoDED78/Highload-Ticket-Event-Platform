@@ -46,6 +46,6 @@ If the board tool cannot enforce roles:
 
 ## Repository integration
 
-The canonical plan path is `docs1/plan/sprints_v2_14.md`. The Orchestrator should verify that the file exists in the checked-out repository and record the Git commit SHA used for selection. Do not assume local paths or line numbers remain stable across branches; store the source text/heading and commit reference as well.
+The canonical plan path is `docs/plan/sprints_v2_14.md`. The Orchestrator should verify that the file exists in the checked-out repository and record the Git commit SHA used for selection. Do not assume local paths or line numbers remain stable across branches; store the source text/heading and commit reference as well.
 
 The kit does not assume Jira, GitHub Projects, Linear, Trello or any specific vendor. Map the statuses and fields to the chosen provider without changing the authority model.

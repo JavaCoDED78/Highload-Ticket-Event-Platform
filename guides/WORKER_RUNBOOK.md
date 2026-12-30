@@ -2,7 +2,7 @@
 
 ## 1. Your work starts only with an explicit assignment
 
-You do not select tasks from `docs1/plan/sprints_v2_14.md` or from unassigned Kanban cards. You do not pull work, claim work, reserve work or create assignments. Only `00-tech-lead-orchestrator` can assign you a task.
+You do not select tasks from `docs/plan/sprints_v2_14.md` or from unassigned Kanban cards. You do not pull work, claim work, reserve work or create assignments. Only `00-tech-lead-orchestrator` can assign you a task.
 
 If no direct assignment exists, do not start implementation. Ask the Orchestrator for the current assignment.
 

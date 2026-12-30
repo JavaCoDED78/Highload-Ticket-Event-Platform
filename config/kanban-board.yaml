@@ -1,7 +1,7 @@
 # Provider-neutral Kanban configuration example.
 board:
   name: ticket-platform-agent-delivery
-  source_plan: docs1/plan/sprints_v2_14.md
+  source_plan: docs/plan/sprints_v2_14.md
   active_parent_limit: 1
   worker_self_assignment: false
   parent_owner: 00-tech-lead-orchestrator

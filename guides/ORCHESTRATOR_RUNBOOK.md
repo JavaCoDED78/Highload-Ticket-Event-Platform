@@ -7,7 +7,7 @@
 
 1. Read root `AGENTS.md`, this runbook and the latest board state.
 2. Verify the repository branch and commit.
-3. Verify `docs1/plan/sprints_v2_14.md` exists.
+3. Verify `docs/plan/sprints_v2_14.md` exists.
 4. Check whether a parent item is already active. If yes, resume it; do not select another.
 5. If no parent is active, identify the first incomplete item in the plan's defined order.
 6. Record its exact source reference and selected commit SHA.

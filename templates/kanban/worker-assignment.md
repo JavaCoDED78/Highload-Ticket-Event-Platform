@@ -3,7 +3,7 @@
 ## Identity
 - **Assignment ID:** `[WORK-<PARENT>-<NN>]`
 - **Parent Plan Item ID:** `[PLAN-ID]`
-- **Source plan reference:** `docs1/plan/sprints_v2_14.md` / `[sprint + exact task label]`
+- **Source plan reference:** `docs/plan/sprints_v2_14.md` / `[sprint + exact task label]`
 - **Title:** `[bounded outcome]`
 - **Primary owner:** `[one exact agent ID]`
 - **Supporting agents:** `[none or bounded contribution]`

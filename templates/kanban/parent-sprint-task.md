@@ -3,7 +3,7 @@
 ## Identity
 - **Parent ID:** `[PLAN-Sxx-ITEM-yy]`
 - **Title:** `[exact task title from source plan]`
-- **Source:** `docs1/plan/sprints_v2_14.md`
+- **Source:** `docs/plan/sprints_v2_14.md`
 - **Sprint heading:** `[exact heading]`
 - **Source task label/number:** `[exact text]`
 - **Source commit SHA/version:** `[SHA/version]`
