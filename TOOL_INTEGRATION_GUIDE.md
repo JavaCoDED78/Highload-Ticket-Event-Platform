@@ -42,7 +42,7 @@ If the board tool cannot enforce roles:
 - instruct each worker that only a direct dispatch from `00-tech-lead-orchestrator` authorizes work;
 - record dispatch IDs in the card;
 - have the Orchestrator reject unassigned commits/changes;
-- audit transitions during every Orchestrator cycle.
+- audit transitions during every Orchestrator cycle (in this repository: `tools/audit_permissions.py` replays board events against `config/agent-permissions.yaml` and posts the report on the parent card).
 
 ## Repository integration
 

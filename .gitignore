@@ -36,3 +36,9 @@ logs/
 
 # Hermes scratch / generated artifacts
 *.tmp
+tools/plan_manifest.json
+tools/.card_body_*.md
+
+# Python
+__pycache__/
+*.pyc

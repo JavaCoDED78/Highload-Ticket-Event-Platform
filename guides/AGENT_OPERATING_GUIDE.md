@@ -85,19 +85,19 @@ A **child assignment card** represents one bounded output assigned to one named 
 - security/performance/DevOps verification;
 - documentation.
 
-Create only the children needed for the selected plan item. Avoid over-decomposition and unnecessary agent handoffs. Each child has a primary owner, exact scope, file ownership, predecessor IDs, acceptance criteria, tests and handoff artifact.
+Create only the children needed for the selected plan item. Avoid over-decomposition and unnecessary agent handoffs. **Default child granularity is the plan block** (block = one PR, tasks inside executed top-down); decompose to atomic per-task cards only when a block exceeds one work session/PR or parallelism requires it. Each child has a primary owner, exact scope, file ownership, predecessor IDs, acceptance criteria, tests and handoff artifact.
 
 ## 7. Kanban workflow
 
-Parent columns:
+Physical Hermes statuses (authoritative mapping: `config/kanban-board.yaml`):
 
-`Selected → Analysis & Decomposition → Active Execution → Integration → QA Verification → Acceptance → Done`
+Parent cards: `todo` (never dispatched) with an internal `parent_phase` comment:
+`Selected → Analysis & Decomposition → Active Execution → Integration → QA Verification → Acceptance`, then `done`.
 
-Child assignment columns:
+Child assignment cards:
+`ready (Ready for Assignment / Assigned) → running (In Progress) → review (Agent Handoff, via request-review) → done (Accepted, via Orchestrator complete)`
 
-`Ready for Assignment → Assigned → In Progress → Agent Handoff → Accepted`
-
-`BLOCKED` is a flag/overlay that preserves the previous state. `Cancelled` requires project-owner approval.
+`blocked` is an overlay flag preserving the previous state. `Cancelled`/`archived` requires project-owner approval.
 
 See `KANBAN_BOARD_POLICY.md` and `guides/KANBAN_WORKFLOW.md` for transition permissions and board fields.
 

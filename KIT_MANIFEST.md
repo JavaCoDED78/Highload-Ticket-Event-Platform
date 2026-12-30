@@ -2,6 +2,7 @@
 
 This file lists the generated kit contents.
 
+- `.githooks/pre-push`
 - `AGENTS.md`
 - `KANBAN_BOARD_POLICY.md`
 - `KANBAN_METRICS.md`
@@ -70,3 +71,12 @@ This file lists the generated kit contents.
 - `templates/tasks/temporal-workflow.md`
 - `templates/tasks/test-plan.md`
 - `tests/AGENTS.md`
+- `tools/check_soul_sync.sh`
+- `tools/sync_souls.sh`
+- `tools/parse_plan.py`
+- `tools/plan_en.json`
+- `tools/seed_tasks.py`
+- `tools/dispatch_next.py`
+- `tools/audit_permissions.py`
+- `tools/collect_metrics.py`
+- `tools/check_stale_workers.py`

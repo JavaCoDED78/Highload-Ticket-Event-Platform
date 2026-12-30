@@ -86,9 +86,10 @@ Full rules: `docs/architecture/coding-rules.md` §4–9.
 
 Follow the Orchestrator-led Kanban workflow in `KANBAN_BOARD_POLICY.md` and `guides/AGENT_OPERATING_GUIDE.md`.
 
-- Parent: `Selected → Analysis & Decomposition → Active Execution → Integration → QA Verification → Acceptance → Done`.
-- Child assignment: `Ready for Assignment → Assigned → In Progress → Agent Handoff → Accepted`.
-- `BLOCKED` is an overlay preserving the previous state, not a normal stage.
+- Physical board states are Hermes Kanban statuses: `triage | todo | scheduled | ready | running | blocked | review | done | archived`. The authoritative logical-phase→status mapping is `config/kanban-board.yaml`.
+- Parent cards stay in `todo` (never dispatched); the Orchestrator tracks internal phases (`Selected → Analysis & Decomposition → Active Execution → Integration → QA Verification → Acceptance`) via a `parent_phase` comment, then moves the parent to `done`.
+- Child assignment: `ready` (Ready for Assignment / Assigned) → `running` (In Progress) → `review` (Agent Handoff, via `request-review`) → `done` (Accepted, via Orchestrator `complete`). Workers never run `complete` on their own card.
+- `blocked` is an overlay preserving the previous state, not a normal stage; `archived` requires explicit project-owner approval.
 - Only the Orchestrator selects and decomposes sprint-plan items, creates/assigns child cards, advances the parent to Acceptance/Done and updates the source-plan marker.
 - A child is accepted only against its assigned acceptance criteria and evidence.
 - A parent is Done only after all child assignments, integration, required tests, independent QA verification, required human approvals, documentation and source-plan update are complete.

@@ -12,7 +12,7 @@ Read root `AGENTS.md`, the most specific local `AGENTS.md`, your own `SOUL.md`, 
 
 ## During work
 
-Implement only the assigned scope. Do not expand acceptance criteria, alter architecture/contracts/business rules, edit the sprint plan or change another agent's files without Orchestrator approval. Keep your own child-card status current. Raise a blocker when safe progress is impossible. Report out-of-scope findings instead of silently fixing or enqueueing them.
+Implement only the assigned scope. Do not expand acceptance criteria, alter architecture/contracts/business rules, edit the sprint plan or change another agent's files without Orchestrator approval. Keep your own child-card status current. Raise a blocker when safe progress is impossible. Report out-of-scope findings instead of silently fixing or enqueueing them. During long-running operations (for example Testcontainers suites, builds or migrations), emit a liveness heartbeat every few minutes — the `kanban_heartbeat` tool or `hermes kanban heartbeat <card-id> --note "<phase>"` — so a slow worker stays distinguishable from a hung one.
 
 ## Handoff
 

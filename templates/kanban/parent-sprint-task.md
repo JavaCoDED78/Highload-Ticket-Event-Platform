@@ -67,6 +67,7 @@
 - [ ] Required tests passed with evidence
 - [ ] QA passed
 - [ ] Code review approved (when independently assigned)
+- [ ] For 🔍-flagged tasks: owner line-by-line review approval recorded on card(s)
 - [ ] Required human approvals recorded
 - [ ] Documentation/contracts/migrations updated
 - [ ] No open blocker or blocking finding

@@ -1,4 +1,11 @@
 # Logical permission policy. Adapt to the selected agent runtime and board provider.
+#
+# This matrix is DECLARATIVE: the platform does not restrict which profile may
+# run which kanban command. Mechanical post-hoc enforcement is provided by
+# `tools/audit_permissions.py`, which replays board events (kanban.db) against
+# these rules and reports violations. The Orchestrator runs it at the start of
+# every cycle and before parent acceptance, and posts the report on the parent
+# card (`--post-to <parent-id>`). See guides/ORCHESTRATOR_RUNBOOK.md.
 permissions:
   orchestrator: 00-tech-lead-orchestrator
   plan_selection:

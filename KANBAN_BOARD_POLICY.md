@@ -4,24 +4,34 @@
 
 The Kanban board is the live execution ledger for the single active sprint-plan item. It is not a self-service task marketplace. Only the Orchestrator selects work from the sprint plan and assigns it to agents.
 
-## 2. Recommended columns
+## 2. Board states: Hermes statuses and logical phases
 
-| Column | Meaning | Entry authority | Exit condition |
-|---|---|---|---|
-| `Selected` | One top-level plan item has been selected from the canonical sprint file | Orchestrator | Source reference and initial scope recorded |
-| `Analysis & Decomposition` | Orchestrator is inspecting requirements, code, dependencies and risks and preparing child assignments | Orchestrator | Parent contract and child-task plan are ready |
-| `Ready for Assignment` | A child task is fully specified and can be assigned | Orchestrator | Orchestrator assigns a named primary owner |
-| `Assigned` | A named agent has received an explicit dispatch | Orchestrator | Agent acknowledges and starts, or reports a blocker |
-| `In Progress` | Assigned agent is actively executing the bounded task | Assigned agent may update own card | Required output is ready for handoff, or a blocker is raised |
-| `Agent Handoff` | Agent has submitted artifacts, changed-file list and evidence | Assigned agent | Orchestrator validates handoff completeness |
-| `Integration` | Orchestrator coordinates integration of completed child work | Orchestrator | Integrated change is ready for verification |
-| `QA Verification` | Independent QA executes the approved test plan | Orchestrator assigns QA; QA reports result | PASS or documented findings |
-| `Acceptance` | Orchestrator checks all parent-level completion conditions and required human approvals | Orchestrator / project owner | All DoD conditions met |
-| `Done` | Parent plan item is complete and source plan completion marker may be updated | Orchestrator after approvals | Terminal state |
+The board runs on Hermes Kanban. Its statuses are the only physical states:
+`triage | todo | scheduled | ready | running | blocked | review | done | archived`.
 
-`BLOCKED` is an overlay/flag, not a normal workflow column. It preserves the card's last active column and requires a blocker record. `Cancelled` is allowed only after an explicit project-owner decision.
+The historical logical columns below are **phases**, not physical columns.
+The authoritative phase→status mapping lives in `config/kanban-board.yaml`
+(`hermes_status_mapping`, `child_phase_mapping`, `parent_phases`). Agents must
+not invent intermediate board states.
 
-A single Kanban product may use different visual names, but the semantics and permission model must remain equivalent.
+| Logical phase | Physical Hermes state | Meaning | Entry authority | Exit condition |
+|---|---|---|---|---|
+| `Selected` | parent card in `todo`, `parent_phase=Selected` | One top-level plan item has been selected from the canonical sprint file | Orchestrator | Source reference and initial scope recorded |
+| `Analysis & Decomposition` | parent card in `todo`, `parent_phase=Analysis & Decomposition` | Orchestrator is inspecting requirements, code, dependencies and risks and preparing child assignments | Orchestrator | Parent contract and child-task plan are ready |
+| `Ready for Assignment` | child card in `ready` | A child task is fully specified (seeded via `tools/seed_tasks.py`, specified out of triage) | Orchestrator | Orchestrator assigns a named primary owner (set at creation via `--assignee`) |
+| `Assigned` | child card in `ready` with assignee | A named agent has received an explicit dispatch; manual gate `hermes kanban dispatch --max 1` starts it | Orchestrator | Dispatcher spawns the worker |
+| `In Progress` | child card in `running` | Assigned agent is actively executing the bounded task | Assigned agent may update own card | Required output is ready for handoff, or a blocker is raised |
+| `Agent Handoff` | child card in `review` (worker ran `request-review`) | Agent has submitted artifacts, changed-file list and evidence | Assigned worker | Orchestrator validates handoff completeness |
+| `Integration` | parent card in `todo`, `parent_phase=Integration` | Orchestrator coordinates integration of completed child work | Orchestrator | Integrated change is ready for verification |
+| `QA Verification` | child card in `ready`/`running` assigned to QA; parent `parent_phase=QA Verification` | Independent QA executes the approved test plan | Orchestrator assigns QA; QA reports result | PASS or documented findings |
+| `Acceptance` | parent card in `todo`, `parent_phase=Acceptance` | Orchestrator checks all parent-level completion conditions and required human approvals | Orchestrator / project owner | All DoD conditions met |
+| `Done` | card in `done` | Child accepted, or parent plan item complete and source plan completion marker updated | Orchestrator after approvals | Terminal state |
+
+`blocked` is a Hermes overlay status, not a normal phase: it preserves the previous phase and requires a blocker record. `archived` hides a card and requires explicit project-owner approval. `Cancelled` is allowed only after an explicit project-owner decision (recorded as blocked+archived with an owner-approval comment, or via `edit` recovery fields).
+
+Worker completion contract: a worker submits handoff with `request-review` and never runs `complete` on its own card. Only the Orchestrator moves a card to `done` after verifying the actual diff and evidence; `request-changes` returns the card to `ready`/`todo` still assigned to the worker.
+
+Per project policy (commit 1441359) there is no mandatory agent-review lane. The `review` status is the normal handoff state; an independent code-reviewer pass is an on-demand assignment for high-risk changes (reassign to `code-reviewer`, then dispatch).
 
 ## 3. Parent and child cards
 
@@ -86,6 +96,7 @@ Every child card must contain:
 - approved contract references;
 - acceptance criteria;
 - verification commands and expected artifacts;
+- `review_required` flag when the plan task carries the 🔍 line-by-line review mark (owner review must be recorded on the card before Done);
 - status, started/updated timestamps;
 - handoff and findings links.
 
@@ -96,13 +107,15 @@ Every child card must contain:
 | Select parent from sprint plan | Orchestrator only |
 | Create/decompose parent into children | Orchestrator only |
 | Assign/reassign primary owner | Orchestrator only |
-| `Assigned` → `In Progress` | Assigned worker |
-| `In Progress` → `Agent Handoff` | Assigned worker |
-| Raise/clear own blocker | Assigned worker may raise; Orchestrator clears after verifying resolution |
+| `ready` → `running` (start work) | Dispatcher via manual `hermes kanban dispatch --max 1`, triggered by Orchestrator |
+| `running` → `review` (handoff) | Assigned worker via `hermes kanban request-review <id>` |
+| Raise/clear own blocker | Assigned worker may raise (`block`); Orchestrator clears (`unblock`) after verifying resolution |
 | QA result / review result | Assigned QA/reviewer writes result; cannot self-approve implementation |
-| `Integration`, `Acceptance`, `Done` | Orchestrator, with human approval where required |
+| `review` → `done` (accept) / `review` → `ready|todo` (changes) | Orchestrator only (`complete` / `request-changes`) after verifying the actual diff and evidence |
+| Parent `done` transition | Orchestrator, with human approval where required |
 | Change sprint item wording/order/scope | Project owner only |
 | Mark sprint checkbox complete | Orchestrator after parent DoD |
+| Archive any card | Project owner approval required (destructive to board visibility) |
 
 If the board tool does not support granular permissions, enforce these rules through agent prompts, tool wrappers and Orchestrator review. Do not treat the UI's ability to drag a card as authorization.
 
