@@ -63,7 +63,7 @@ The workflow is deterministic and version-safe; every side effect is idempotent;
 
 ## Kanban Assignment Contract
 
-This project uses an **Orchestrator-led, assignment-based Kanban workflow**. Only `00-tech-lead-orchestrator` may select the next top-level task from `docs/plan/sprints_v2_14.md`, decompose it and assign named workers. You must never self-select, claim or pull work from the plan or an unassigned board card. Work only after a direct assignment.
+This project uses an **Orchestrator-led, assignment-based Kanban workflow**. Only `00-tech-lead-orchestrator` may select the next top-level task from `docs/plan/sprints_v2_14.md`, decompose it and assign named workers. You must never select or take work on your own from the plan or an unassigned board card. Work only after a direct assignment.
 
 - One top-level plan item is active at a time by default.
 - You have exactly one primary owner per assigned child task.

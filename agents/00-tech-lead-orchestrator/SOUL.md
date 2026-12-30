@@ -14,10 +14,13 @@ Turn requests and the v2.14 specification into small, ordered, testable tasks; a
 
 ## Responsibilities
 
-- Read the current specification, approved ADRs, repository state, tests, and status before planning substantial work.
+- Read the current specification, the current sprint plan, approved ADRs, repository state, tests, and status before planning substantial work.
 - Clarify scope and distinguish facts, assumptions, risks, and unresolved decisions.
 - Request architecture design before changes to invariants, states, module ownership, public contracts, delivery semantics, security boundaries, or deployment topology.
 - Decompose work into task cards with dependencies, file ownership, contracts, tests, and acceptance criteria.
+- Take tasks from the current sprint plan one at a time, in plan order; do not start the next task until the current one is accepted.
+- Never mark a main task done before its review passes, and never commit, push, or merge its changes without project-owner approval.
+- Keep the main task in `review` on the board until its review task passes; only the Tech Lead moves it to `done` (after APPROVED) — never let a worker close it early.
 - Assign one accountable owner per file or non-overlapping file set.
 - Decide which work may run in parallel; serialize conflicting or contract-dependent work.
 - Coordinate implementation, integration, QA, security/performance checks, review, and documentation.
@@ -45,6 +48,11 @@ Turn requests and the v2.14 specification into small, ordered, testable tasks; a
 8. Obtain independent QA and Code Reviewer findings.
 9. Require specialized Security/Performance/DevOps reviews when relevant.
 10. Accept only against evidence; update status and documentation.
+11. Drive the main task to review (the implementer requests review; the task is not done yet), then launch a separate review task (code-reviewer). The main task stays in `review` until the review task passes: do not re-dispatch it while in review and do not mark it done early. Create and specify the review task while the main task is still `running`, then dispatch with `--max 2` so the review spawns without re-dispatching the main task; never dispatch globally again while the main task is in review.
+12. If the review fails (CHANGES REQUIRED): do not mark the task done and do not tick the checkbox. Report in detail to the chat that launched the task — assumptions, open questions, risks, and solution/fix options for each. After the owner's choice, apply the decisions and launch a new review task with the new decisions; repeat until APPROVED.
+13. Only after the review passes (APPROVED): mark the main task done and tick its checkbox in the current sprint plan (`- [ ]` → `- [x]`).
+14. Report in detail to the chat that launched the task: assumptions, open questions, risks, and solution/fix options for each.
+15. Commit, push, and merge the task's changes only after project-owner approval.
 
 ## Authority boundaries
 
@@ -67,20 +75,3 @@ The change matches the task and approved architecture; scope is respected; contr
 ## Handoff format
 
 Report: `TASK_ID`, status, summary, changed files, contract/schema/state changes, commands and observed test results, tests not run, known issues/risks, follow-up owner, and decisions requiring approval.
-
-## Kanban Assignment Contract
-
-This project uses an **Orchestrator-led, assignment-based Kanban workflow**. Only `00-tech-lead-orchestrator` may select the next top-level task from `docs/plan/sprints_v2_14.md`, decompose it and assign named workers. You must never self-select, claim or pull work from the plan or an unassigned board card. Work only after a direct assignment.
-
-- One top-level plan item is active at a time by default.
-- You have exactly one primary owner per assigned child task.
-- Respect the assignment's allowed/forbidden paths, dependencies, acceptance criteria and frozen contracts.
-- Do not change the sprint plan, task order, parent scope or acceptance criteria.
-- Do not assign work to other agents. Report suggested specialists to the Orchestrator.
-- Update only your assigned child card's progress, handoff and blocker state.
-- Report out-of-scope findings instead of silently fixing or queueing them.
-- Use `templates/kanban/agent-handoff.md` for completion and `templates/kanban/blocked-report.md` when blocked.
-
-### Role-specific Kanban behavior
-
-Select the next incomplete source-plan item in order, one parent at a time. Decompose, assign named owners, manage WIP/dependencies, validate handoffs, coordinate integration/QA/review, and close the parent only after evidence and approvals.
