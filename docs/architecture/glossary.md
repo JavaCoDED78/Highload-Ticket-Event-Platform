@@ -19,15 +19,21 @@ Rules:
 
 ## Sources
 
-- `docs/plan/sprints_v2_14.md` — block 1.2 (Глоссарий), tasks 1.2-01
-  and 1.2-02.
+- `docs/plan/sprints_v2_14.md` — block 1.2 (Глоссарий), tasks 1.2-01,
+  1.2-02, and 1.2-03.
 - `docs/spec/v2_14.md` — §2.1 (data ownership and module boundaries),
-  §3 (Bounded Contexts and modules), §3.4.3 (inventory states),
-  §3.4.4 (Hold and TTL), §13 (repository architecture), §14.1 (runtime
-  roles).
-- `docs/architecture/coding-rules.md` — §1 (MVP shape), §2 (Inventory
-  invariants), §3 (module ownership and dependency rules).
-- `modules/AGENTS.md`, `applications/AGENTS.md` — local boundary rules.
+  §3 (Bounded Contexts and modules), §3.4.2 (General Admission),
+  §3.4.3 (inventory states), §3.4.4 (Hold and TTL), §3.5 (Booking),
+  §3.7 (Ticket Issuance & Validation), §4.3 (General Admission
+  purchase), §5.1 (Booking statuses), §5.4 (Ticket statuses), §5.5
+  (invariants), §6.3 (Booking schema), §6.5 (Ticketing schema), §13
+  (repository architecture), §14.1 (runtime roles).
+- `docs/architecture/coding-rules.md` — §1 (MVP shape), §2 (Booking,
+  payment, Inventory, and ticketing invariants), §3 (module ownership
+  and dependency rules).
+- `modules/AGENTS.md`, `modules/booking/AGENTS.md`,
+  `modules/ticketing/AGENTS.md`, `applications/AGENTS.md` — local
+  boundary rules.
 
 ## Module
 
@@ -197,6 +203,100 @@ applies after a sale or a block.
 | Release | `HELD → AVAILABLE` or `ALLOCATED → AVAILABLE` | `AVAILABLE` | Expiry/cancellation, or confirmed capture failure / successful `VOID` |
 | Return to sale | `SOLD → AVAILABLE` or `BLOCKED → AVAILABLE` | `AVAILABLE` | Successful refund + all active tickets voided + sales open, or administrative unblock |
 
-Terms defined by later tasks in block 1.2 (1.2-03 … 1.2-05) are not
-defined here yet: Booking/ticket terms, payment operation terms, and
-reconciliation terms.
+## Booking and ticket terms (1.2-03)
+
+The four terms below form one chain: a **Booking** contains
+**booking items**; each booking item is expanded into
+**`booking_item_unit`** records, one per unit of its `quantity`; and
+Ticketing issues at most one active **ticket** per unit (or per
+reserved seat). The first three terms are owned by the `booking`
+module; the ticket is owned by `ticketing`. A booking item is a
+quantity-bearing line, a `booking_item_unit` is the identity of one
+single unit of that line, and a ticket is the admission credential
+issued for a sold unit — the three are not interchangeable. The
+`booking_item_unit` is not an Inventory resource and not a capacity
+counter: availability is governed by Inventory (a seat or a General
+Admission quota), while units only make issuance unique
+(specification §3.4.2, §3.7, §4.3, §6.3, §6.5).
+
+### Booking
+
+The order aggregate owned by the `booking` module: it holds the
+durable order state, status history, idempotency record, and the
+stable `reservationId`, which is persisted before the first Inventory
+call and reused on every retry. Temporal history restores execution
+but does not replace Booking's state. The public statuses are the 11
+in specification §5.1 (`HOLD_PENDING`, `HELD`, `PAYMENT_PENDING`,
+`REQUIRES_ACTION`, `CONFIRMED`, `CANCEL_REQUESTED`, `CANCELLED`,
+`EXPIRED`, `FAILED`, `COMPENSATION_PENDING`,
+`RECONCILIATION_REQUIRED`); transitions are fixed by the canonical
+table in ADR-010, not by this glossary.
+
+**`CONFIRMED` only after confirmed capture, Inventory `SOLD`, and
+successful issuance for every order unit.**
+
+### Booking item
+
+One purchasable line inside a Booking. It carries an immutable
+snapshot of the ticket name/type, `quantity`, unit price, currency,
+fees, offer version, and line total; the price in an already-created
+hold does not change (specification §6.3). `quantity` is a count of
+units to be sold — it is not itself a ticket, and it becomes
+issuable only after it is expanded into `booking_item_unit` records.
+
+### `booking_item_unit`
+
+One record for each single unit of a booking item's `quantity`:
+a booking item with `quantity = N` produces exactly `N` independent
+`booking_item_unit` records, created in the same transaction as the
+Booking in state `PENDING` (specification §3.4.2, §3.5.1, §4.3).
+Each unit has a unique `(booking_item_id, unit_number)` pair and a
+stable `unit_id`, which Ticketing uses as the idempotency/business
+reference for issuance. If the Booking becomes `EXPIRED` or
+`CANCELLED`, the units are marked cancelled/inactive and are not
+passed to Ticketing. After a confirmed sale, Ticketing issues a
+separate ticket for each active unit.
+
+### Ticket
+
+The admission credential owned by the `ticketing` module, issued
+only after the required conditions are confirmed: confirmed capture
+and Inventory `SOLD`. It has a unique `ticketId` and a stable
+`ticketIssuanceId`, and is linked to the Booking, the Event, and
+either a seat or a `booking_item_unit`. Statuses are `ISSUED`,
+`USED`, `CANCELLED`, and `REFUNDED` (specification §5.4);
+`ISSUED → USED` is a one-time atomic operation, at most once per
+ticket even under concurrent scans. Issuance is idempotent per
+unit/seat, so a retry produces no second ticket. The QR/token is an
+unpredictable identifier without personal or payment data; the
+database stores a token hash.
+
+**At most one active ticket per `booking_item_unit` or reserved
+seat.** For Reserved Seating the uniqueness anchor is
+`(eventId, seatId)`; for General Admission it is
+`booking_item_unit_id` (specification §3.7, §6.5).
+
+#### 1-to-N relation
+
+```
+Booking (1)
+ └─ booking items (N)
+     └─ booking_item_units (N per item, N = quantity)
+         └─ ticket (0..1 active per unit)
+```
+
+| Parent | Child | Cardinality | Rule |
+|---|---|---|---|
+| Booking | booking item | 1 → N | A Booking contains one or more purchasable lines, each with its own `quantity` and price snapshot. |
+| booking item | `booking_item_unit` | 1 → N | Exactly `N` units, where `N` is the item's `quantity`; created atomically with the Booking. |
+| `booking_item_unit` | ticket | 1 → 0..1 active | At most one active ticket per unit; a ticket appears only after a confirmed sale, one per active unit. Reserved Seating additionally enforces at most one active ticket per `(eventId, seatId)`. |
+
+Example: a Booking with one General Admission item of `quantity = 3`
+creates 3 `booking_item_unit` records and, after a confirmed sale,
+3 separate tickets. A Booking with two seat items of `quantity = 1`
+each creates 2 units and, after a confirmed sale, 2 tickets — one
+per seat. In both cases the number of tickets equals the sum of the
+quantities of the Booking's active items.
+
+Terms defined by later tasks in block 1.2 (1.2-04 … 1.2-05) are not
+defined here yet: payment operation terms and reconciliation terms.
