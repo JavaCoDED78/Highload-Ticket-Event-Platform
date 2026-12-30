@@ -20,14 +20,15 @@ Rules:
 ## Sources
 
 - `docs/plan/sprints_v2_14.md` — block 1.2 (Глоссарий), tasks 1.2-01,
-  1.2-02, and 1.2-03.
+  1.2-02, 1.2-03, and 1.2-04.
 - `docs/spec/v2_14.md` — §2.1 (data ownership and module boundaries),
   §3 (Bounded Contexts and modules), §3.4.2 (General Admission),
   §3.4.3 (inventory states), §3.4.4 (Hold and TTL), §3.5 (Booking),
   §3.7 (Ticket Issuance & Validation), §4.3 (General Admission
   purchase), §5.1 (Booking statuses), §5.4 (Ticket statuses), §5.5
-  (invariants), §6.3 (Booking schema), §6.5 (Ticketing schema), §13
-  (repository architecture), §14.1 (runtime roles).
+  (invariants), §6.3 (Booking schema), §6.4 (Payment schema),
+  §6.5 (Ticketing schema), §6.7.1 (Idempotency and Reconciliation),
+  §13 (repository architecture), §14.1 (runtime roles).
 - `docs/architecture/coding-rules.md` — §1 (MVP shape), §2 (Booking,
   payment, Inventory, and ticketing invariants), §3 (module ownership
   and dependency rules).
@@ -298,5 +299,97 @@ each creates 2 units and, after a confirmed sale, 2 tickets — one
 per seat. In both cases the number of tickets equals the sum of the
 quantities of the Booking's active items.
 
-Terms defined by later tasks in block 1.2 (1.2-04 … 1.2-05) are not
-defined here yet: payment operation terms and reconciliation terms.
+## Payment terms (1.2-04)
+
+The five terms below are owned by the `payment` module
+(coding-rules §3; specification §3.6, §6.4). A **payment attempt** is
+the grouping record for one payment try; a **payment operation** is
+one external action inside it. The remaining three terms are not
+entities of their own: `operation_id` identifies one operation, the
+**idempotency key** deduplicates retries within a scope, and the
+**request hash** fingerprints the request content so a retry can be
+told apart from a conflicting reuse of the same key. None of the
+five may be substituted for another.
+
+### Payment attempt
+
+The `payment_attempts` record describing one attempt to pay for a
+Booking, linked to that Booking by `booking_id` only (no cross-module
+reference). An attempt groups the payment operations made for that
+try — for example an `AUTHORIZE` followed by a `CAPTURE`, or an
+`AUTHORIZE` later `VOID`ed. An attempt is not itself an external
+action: it makes no PSP call, carries no `operation_id`, and its
+outcome is established by the statuses of its operations. A retry of
+an operation belongs to the original operation and does not create a
+new attempt or a new operation.
+
+### Payment operation
+
+One external payment action recorded in `payment_operations`, of type
+`AUTHORIZE`, `CAPTURE`, `VOID`, or `REFUND`. Each operation has its
+own stable `operation_id`, idempotency key, request hash, status,
+provider reference, amount/currency, and timestamps
+(specification §6.4). Operation statuses include at least `CREATED`,
+`SENT`, `SUCCEEDED`, `FAILED`, `UNKNOWN`, and
+`RECONCILIATION_REQUIRED`; `REQUIRES_ACTION` belongs to the
+authorize/payment flow, not to a generic operation outcome. A
+timeout, connection reset, crash, or lost response after the action
+may have been sent is `UNKNOWN`, not `FAILED`, and must not create a
+new operation with a new `operation_id`. Read-only status queries
+(`getPaymentStatus`, `getOperationStatus`) are not payment
+operations.
+
+### `operation_id`
+
+The stable, system-assigned identifier of one payment operation.
+It is assigned when the operation record is durably created, before
+the external effect, and is reused on every retry of that operation.
+Unique constraints exclude a repeated capture or refund under one
+`operation_id`. An `operation_id` identifies *which* operation was
+created; it says nothing about whether the request content changed
+(that is the request hash) and it is not the caller-supplied
+deduplication key (that is the idempotency key).
+
+### Idempotency key
+
+The caller-supplied key that deduplicates retries of the same
+intended operation within a scope. The scope is the user/tenant plus
+operation type, and uniqueness is `(scope, idempotency_key)` —
+the same key value in a different scope is a different record.
+A repeat with the same key and the same request hash returns the
+previously stored result without a new business effect; the same
+key with a different request hash is a conflict, not a new
+operation. The key is a lookup/deduplication handle, not the
+identity of a created operation: once an operation exists it is
+identified by its `operation_id`.
+
+### Request hash
+
+A fingerprint of the normalized request content for an operation,
+stored with the idempotency record and compared on every retry. Its
+only purpose is to distinguish "the same request repeated" (same
+hash → return the original result) from "the same key reused for a
+different request" (different hash → conflict). A request hash is
+not an identity and not a secret: it identifies no operation, it
+does not replace the idempotency key, and it is not itself a
+deduplication key. The hash algorithm and content normalization are
+not fixed by this glossary; they are decided in ADR-005.
+
+| Term | Identity | Scope | Purpose |
+|---|---|---|---|
+| Payment attempt | One `payment_attempts` record | One payment try for one Booking | Group the operations of that try; no PSP call of its own |
+| Payment operation | One `payment_operations` record | One external action (`AUTHORIZE`/`CAPTURE`/`VOID`/`REFUND`) | Record the action, its status, amount, and provider reference |
+| `operation_id` | Stable ID of a created operation | The single operation it was assigned to | Identify and reuse the operation on retries; exclude duplicate capture/refund |
+| Idempotency key | Caller-supplied key value | `(scope, idempotency_key)` | Deduplicate retries; return the original result or report a conflict |
+| Request hash | Fingerprint of request content | One idempotency record / operation request | Tell a genuine retry apart from key reuse with different content |
+
+Example: an `AUTHORIZE` operation is created with
+`operation_id` `op-1` under idempotency key `k-1` in scope
+`user-7/AUTHORIZE` and request hash `h-1`. A retry with key `k-1`
+and hash `h-1` returns the stored result for `op-1`. The same key
+`k-1` with a different amount — hence a different hash — is a
+conflict. A transport timeout after sending `op-1` leaves `op-1`
+`UNKNOWN`; it does not create `op-2`.
+
+Terms defined by the later task in block 1.2 (1.2-05) are not
+defined here yet: reconciliation terms.
