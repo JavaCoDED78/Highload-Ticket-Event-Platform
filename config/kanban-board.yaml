@@ -1,0 +1,41 @@
+# Provider-neutral Kanban configuration example.
+board:
+  name: ticket-platform-agent-delivery
+  source_plan: docs1/plan/sprints_v2_14.md
+  active_parent_limit: 1
+  worker_self_assignment: false
+  parent_owner: 00-tech-lead-orchestrator
+  columns:
+    - Selected
+    - Analysis & Decomposition
+    - Ready for Assignment
+    - Assigned
+    - In Progress
+    - Agent Handoff
+    - Integration
+    - QA Verification
+    - Code Review
+    - Acceptance
+    - Done
+  overlays:
+    - BLOCKED
+  initial_wip:
+    active_parent: 1
+    implementation_per_worker: 1
+    qa_per_agent: 1
+    review_per_agent: 1
+    implementation_children_in_progress: 3
+  fields:
+    parent_plan_item_id: required
+    source_path: required
+    source_sprint_heading: required
+    source_task_label: required
+    source_commit_sha: required
+    primary_owner: required_for_child
+    allowed_paths: required_for_child
+    forbidden_paths: required_for_child
+    dependencies: required
+    acceptance_criteria: required
+    handoff_link: required_before_agent_handoff_exit
+    blocker_owner: required_when_blocked
+    blocker_next_action: required_when_blocked

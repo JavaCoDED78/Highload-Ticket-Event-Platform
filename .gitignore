@@ -1,0 +1,38 @@
+# Kanban worktrees (managed by hermes kanban dispatcher)
+.worktrees/
+
+# Gradle
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+local.properties
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.settings/
+.classpath
+.project
+bin/
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Secrets / local environment
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+*.jks
+credentials*
+
+# Logs
+*.log
+logs/
+
+# Hermes scratch / generated artifacts
+*.tmp

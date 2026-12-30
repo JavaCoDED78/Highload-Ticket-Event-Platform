@@ -1,0 +1,32 @@
+# Logical permission policy. Adapt to the selected agent runtime and board provider.
+permissions:
+  orchestrator: 00-tech-lead-orchestrator
+  plan_selection:
+    allowed: [00-tech-lead-orchestrator]
+  parent_card:
+    create: [00-tech-lead-orchestrator]
+    decompose: [00-tech-lead-orchestrator]
+    assign: [00-tech-lead-orchestrator]
+    reassign: [00-tech-lead-orchestrator]
+    mark_done: [00-tech-lead-orchestrator]
+  sprint_plan:
+    read_for_task_selection: [00-tech-lead-orchestrator]
+    edit_wording_or_order: [project-owner]
+    update_completion_marker_after_acceptance: [00-tech-lead-orchestrator]
+  child_assignment:
+    create: [00-tech-lead-orchestrator]
+    start: [assigned-primary-owner]
+    update_progress: [assigned-primary-owner]
+    submit_handoff: [assigned-primary-owner]
+    raise_blocker: [assigned-primary-owner, supporting-agent]
+    accept: [00-tech-lead-orchestrator]
+  qa_and_review:
+    submit_result: [explicitly-assigned-qa-or-reviewer]
+    approve_own_implementation: false
+  workers:
+    self_select: false
+    self_assign: false
+    reassign_others: false
+    change_parent_scope: false
+    select_next_plan_item: false
+    edit_sprint_plan: false
