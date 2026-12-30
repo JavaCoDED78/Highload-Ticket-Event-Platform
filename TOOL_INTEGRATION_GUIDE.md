@@ -29,7 +29,7 @@ The safe automation sequence is:
 4. Orchestrator assigns a named agent to each child card.
 5. The integration sends only that agent the assignment context.
 6. The worker reports progress, handoff or blocker on its own card.
-7. Orchestrator checks the handoff, coordinates integration and explicitly dispatches QA/review.
+7. Orchestrator checks the handoff, coordinates integration and explicitly dispatches QA (independent review on demand).
 8. Orchestrator closes the parent and updates the source plan marker after DoD.
 
 Never implement an automation that lets workers query the plan, list unassigned tasks and claim one.

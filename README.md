@@ -64,7 +64,7 @@ templates/tasks/**                     # engineering task templates
 3. If none exists, Agent 00 selects only the first incomplete item in source order.
 4. Agent 00 creates the parent card, inspects the specification/repository, decomposes the item and dispatches named child assignments.
 5. Workers execute only their explicit assignments and submit evidence-rich handoffs.
-6. Agent 00 integrates, arranges independent QA/review, obtains required approvals and closes the parent.
+6. Agent 00 integrates, arranges independent QA, verifies acceptance evidence, obtains required approvals and closes the parent.
 7. Agent 00 updates the plan completion marker and only then selects the next item.
 
 ## Agent roster
@@ -77,7 +77,7 @@ templates/tasks/**                     # engineering task templates
 | 03 | Workflow Engineer |
 | 04 | Database Engineer |
 | 05 | QA / Test Engineer |
-| 06 | Code Reviewer |
+| 06 | Code Reviewer (on demand) |
 | 07 | Platform / DevOps Engineer |
 | 08 | Security Engineer |
 | 09 | Performance Engineer |

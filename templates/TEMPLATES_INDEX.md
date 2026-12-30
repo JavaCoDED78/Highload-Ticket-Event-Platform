@@ -6,7 +6,7 @@
 - `kanban/agent-handoff.md` — worker completion evidence.
 - `kanban/blocked-report.md` — blocker, impact and next action.
 - `kanban/qa-report.md` — independent QA evidence and verdict.
-- `kanban/code-review-report.md` — independent review findings.
+- `kanban/code-review-report.md` — independent review findings (on demand).
 - `kanban/acceptance-record.md` — parent completion/approval record.
 - `kanban/decision-request.md` — request to project owner for scope/order/architecture decisions.
 - `kanban/orchestrator-cycle-checklist.md` — flow-control checklist.

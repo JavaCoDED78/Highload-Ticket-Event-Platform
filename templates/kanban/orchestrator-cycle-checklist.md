@@ -30,7 +30,6 @@
 - [ ] Integration complete
 - [ ] Required tests passed
 - [ ] Independent QA passed
-- [ ] Independent review approved
 - [ ] Required human approvals recorded
 - [ ] Docs/contracts/migrations updated
 - [ ] All children accepted

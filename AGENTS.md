@@ -12,7 +12,7 @@ These instructions apply to the entire repository. More specific `AGENTS.md` fil
 
 - The canonical ordered task source is `docs/plan/sprints_v2_14.md`. **Only `00-tech-lead-orchestrator` may read this plan to select the next top-level task, create the parent card, decompose it and assign named agents.**
 - Workers act only after a direct assignment from the Orchestrator. Workers must never select or take tasks on their own from the plan or unassigned Kanban cards, and must never scan the plan to choose work.
-- By default, exactly one top-level sprint-plan item is active. The Orchestrator completes its analysis, child assignments, integration, QA, review, acceptance and required approvals before selecting the next item. A blocked parent is not skipped without explicit project-owner approval.
+- By default, exactly one top-level sprint-plan item is active. The Orchestrator completes its analysis, child assignments, integration, QA, acceptance and required approvals before selecting the next item. A blocked parent is not skipped without explicit project-owner approval.
 - Parallel child assignments are allowed only inside the active parent, with frozen contracts, non-overlapping write sets, clear dependencies and an Orchestrator-approved integration plan.
 - Every assignment must specify: one primary owner, objective, scope, allowed/forbidden paths, dependencies, references, acceptance criteria and verification.
 - Workers may update only their own child assignment's progress/handoff/blocker and may not assign other agents, change parent scope or edit the sprint plan.
@@ -86,12 +86,12 @@ Full rules: `docs/architecture/coding-rules.md` §4–9.
 
 Follow the Orchestrator-led Kanban workflow in `KANBAN_BOARD_POLICY.md` and `guides/AGENT_OPERATING_GUIDE.md`.
 
-- Parent: `Selected → Analysis & Decomposition → Active Execution → Integration → QA Verification → Code Review → Acceptance → Done`.
+- Parent: `Selected → Analysis & Decomposition → Active Execution → Integration → QA Verification → Acceptance → Done`.
 - Child assignment: `Ready for Assignment → Assigned → In Progress → Agent Handoff → Accepted`.
 - `BLOCKED` is an overlay preserving the previous state, not a normal stage.
 - Only the Orchestrator selects and decomposes sprint-plan items, creates/assigns child cards, advances the parent to Acceptance/Done and updates the source-plan marker.
 - A child is accepted only against its assigned acceptance criteria and evidence.
-- A parent is Done only after all child assignments, integration, required tests, independent QA/review, required human approvals, documentation and source-plan update are complete.
+- A parent is Done only after all child assignments, integration, required tests, independent QA verification, required human approvals, documentation and source-plan update are complete.
 - No next top-level sprint-plan item is selected until the active parent is Done, unless the project owner explicitly approves a skip/reorder.
 - Definition of Done for a PR: code, migrations (expand/contract), invariant tests and documentation/ADR/runbook in one PR; CI green; agents do not change acceptance tests, ArchUnit rules, ADRs or CI without explicit developer permission; an ADR is accepted before implementing behavior that depends on it.
 

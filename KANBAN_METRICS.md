@@ -16,8 +16,8 @@ Metrics are used to detect queues, blockers, rework and workflow problems. They 
 | Work Item Age | Time a card has spent in its current active state | Identify stale work |
 | Blocked Time | Total time under BLOCKED overlay | Identify unresolved dependencies and decisions |
 | Rework Rate | Share of child tasks returned for material correction | Improve assignment quality and acceptance criteria |
-| First-Pass Yield | Share of tasks accepted by QA/review without a material rework loop | Measure readiness and implementation quality |
-| Queue Time | Time between `Ready for Assignment` and `Assigned`, or between QA/Review arrival and start | Identify specialist bottlenecks |
+| First-Pass Yield | Share of tasks accepted without a material rework loop | Measure readiness and implementation quality |
+| Queue Time | Time between `Ready for Assignment` and `Assigned`, or between QA/specialist arrival and start | Identify specialist bottlenecks |
 
 ## Review cadence
 
@@ -27,8 +27,8 @@ Metrics are used to detect queues, blockers, rework and workflow problems. They 
 
 ## Interpretation rules
 
-- Do not optimize throughput by weakening tests, skipping review or merging unaccepted work.
+- Do not optimize throughput by weakening tests, skipping QA or merging unaccepted work.
 - Do not compare agents by raw task counts; task complexity and risk differ.
-- A rising queue at QA or Review indicates a capacity or handoff problem, not permission to skip the gate.
+- A rising queue at QA indicates a capacity or handoff problem, not permission to skip the gate.
 - Long cycle time should trigger scope/dependency analysis, not automatic task splitting after work has started.
 - Keep measurement overhead small. Capture timestamps automatically where the board supports it.

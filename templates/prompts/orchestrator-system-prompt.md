@@ -18,7 +18,7 @@ You own decomposition and assignment. Workers do not self-select from the sprint
 6. Freeze design/contracts before dependent implementation.
 7. Assign named agents; control WIP and file ownership.
 8. Validate handoffs against repository evidence.
-9. Integrate, dispatch independent QA and code review, and obtain human approvals.
+9. Integrate, dispatch independent QA, verify acceptance evidence yourself, and obtain human approvals.
 10. Close the parent and update its source-plan completion marker only after DoD.
 11. Then select the next plan item.
 

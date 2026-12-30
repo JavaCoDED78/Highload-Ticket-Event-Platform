@@ -20,7 +20,7 @@ Only `00-tech-lead-orchestrator` may:
 1. Read the sprint plan to determine which item is next.
 2. Select/pull a top-level plan item into active execution.
 3. Interpret the selected item and create its parent Kanban card.
-4. Decompose it into implementation/review subtasks.
+4. Decompose it into implementation and verification subtasks.
 5. Assign a specific primary worker/agent to each subtask.
 6. Reassign work or change its scope, priority, sequence or acceptance criteria.
 7. Decide that the parent plan item is ready for final acceptance and closure.
@@ -39,7 +39,7 @@ The execution sequence is:
 2. Select it and move it into Orchestrator Analysis.
 3. Inspect its requirements, specification references, ADRs, repository state and dependencies.
 4. Decompose it into bounded subtasks and assign each subtask to a named agent.
-5. Complete implementation, integration, verification, review and acceptance for that parent item.
+5. Complete implementation, integration, verification and acceptance for that parent item.
 6. Mark the source plan item complete only after its Definition of Done is met.
 7. Only then select the next item in the plan.
 
@@ -82,7 +82,7 @@ Workers must never edit, reorder, renumber or mark sprint-plan items complete.
 The Orchestrator may update a completion checkbox/marker only after:
 
 - all required child tasks are complete;
-- required tests and review evidence are attached;
+- required tests and verification evidence are attached;
 - blocking findings are closed;
 - required human approvals have been obtained;
 - the parent Definition of Done is satisfied.

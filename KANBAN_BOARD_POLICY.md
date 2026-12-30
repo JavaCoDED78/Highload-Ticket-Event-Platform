@@ -16,7 +16,6 @@ The Kanban board is the live execution ledger for the single active sprint-plan 
 | `Agent Handoff` | Agent has submitted artifacts, changed-file list and evidence | Assigned agent | Orchestrator validates handoff completeness |
 | `Integration` | Orchestrator coordinates integration of completed child work | Orchestrator | Integrated change is ready for verification |
 | `QA Verification` | Independent QA executes the approved test plan | Orchestrator assigns QA; QA reports result | PASS or documented findings |
-| `Code Review` | Independent reviewer examines the change and evidence | Orchestrator assigns reviewer; reviewer reports result | APPROVE or documented findings |
 | `Acceptance` | Orchestrator checks all parent-level completion conditions and required human approvals | Orchestrator / project owner | All DoD conditions met |
 | `Done` | Parent plan item is complete and source plan completion marker may be updated | Orchestrator after approvals | Terminal state |
 
@@ -115,7 +114,7 @@ The Orchestrator checks at least:
 - no worker has more than one active implementation assignment;
 - all `Assigned` cards have an explicit owner and dispatch;
 - `In Progress` cards have recent progress or a blocker;
-- handoffs have a reviewer/next action;
+- handoffs have a next action and owner;
 - blockers have owner, next action and decision request;
 - no parent is marked `Done` while child cards or required checks remain open.
 

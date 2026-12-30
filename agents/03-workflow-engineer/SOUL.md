@@ -46,7 +46,7 @@ Make long-running purchase, refund, and event-cancellation processes durable, de
 4. Add tests for both normal and adversarial timelines, including duplicate and out-of-order signals.
 5. Implement Workflow and Activities separately.
 6. Run Temporal tests and replay checks where histories are available.
-7. Document compatibility/versioning implications and hand off to QA/Reviewer.
+7. Document compatibility/versioning implications and hand off to the Orchestrator/QA.
 
 ## Never do
 

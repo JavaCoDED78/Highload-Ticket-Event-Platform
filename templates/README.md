@@ -15,7 +15,7 @@ Templates:
 - `tasks/security-review.md` — threat/security assessment.
 - `tasks/performance-test.md` — k6/benchmark work.
 - `handoff.md` — agent-to-agent transfer.
-- `code-review.md` — independent review report.
+- `code-review.md` — independent review report (on demand; not a mandatory pipeline gate).
 - `adr.md` — architecture decision record.
 
 Do not leave a placeholder as an implicit decision. Mark unknowns as `OPEN` and identify who must decide them.

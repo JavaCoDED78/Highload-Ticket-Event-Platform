@@ -109,4 +109,4 @@ No two agents may edit the same file concurrently.
 
 ## 10. Definition of Done
 
-All acceptance criteria are verified; required migrations and contracts are tested; QA has a recorded conclusion; Code Review has no blocking findings; documentation is updated; unrun checks and limitations are disclosed; required project-owner approvals are recorded.
+All acceptance criteria are verified; required migrations and contracts are tested; QA has a recorded conclusion; Code Review (when assigned) has no blocking findings; documentation is updated; unrun checks and limitations are disclosed; required project-owner approvals are recorded.

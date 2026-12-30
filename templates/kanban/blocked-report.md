@@ -3,7 +3,7 @@
 - Assignment ID: `[ID]`
 - Parent Plan Item ID: `[ID]`
 - Reporting agent: `[agent-id]`
-- Previous state: `[ASSIGNED/IN_PROGRESS/QA/REVIEW/etc.]`
+- Previous state: `[ASSIGNED/IN_PROGRESS/QA/etc.]`
 - Blocked since: `[timestamp]`
 
 ## Blocker

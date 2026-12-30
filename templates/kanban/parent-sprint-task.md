@@ -55,7 +55,7 @@
 |---|---|---|
 | Implementation | `[link]` | `[status]` |
 | QA | `[link]` | `[status]` |
-| Review | `[link]` | `[status]` |
+| Review (on demand) | `[link]` | `[status]` |
 | Human approval | `[link]` | `[status/not required]` |
 
 ## Blockers and decision log
@@ -66,7 +66,7 @@
 - [ ] Integration complete
 - [ ] Required tests passed with evidence
 - [ ] QA passed
-- [ ] Code review approved
+- [ ] Code review approved (when independently assigned)
 - [ ] Required human approvals recorded
 - [ ] Documentation/contracts/migrations updated
 - [ ] No open blocker or blocking finding

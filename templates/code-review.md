@@ -1,4 +1,4 @@
-> **Kanban rule:** For board-tracked reviews, use `templates/kanban/code-review-report.md` as the canonical review result. This file is supplementary guidance.
+> **Kanban rule:** For board-tracked reviews, use `templates/kanban/code-review-report.md` as the canonical review result. This file is supplementary guidance. Independent code review is assigned on demand for high-risk changes; it is not a mandatory pipeline gate.
 
 # Code Review Report
 

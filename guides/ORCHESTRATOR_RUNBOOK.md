@@ -38,11 +38,10 @@ Create the smallest useful child assignments. Typical child categories:
 - contract/schema/database design (when needed);
 - implementation;
 - test-plan preparation and independent QA;
-- code review;
 - security/performance/DevOps specialist check (only when relevant);
 - documentation/update.
 
-An agent can be both a design contributor and the later implementer only when independent review remains available and task risk permits it. For critical behavior, keep design/implementation/review independence.
+An agent can be both a design contributor and the later implementer when task risk permits it. For critical behavior, keep design/implementation independence and require human review of the change.
 
 ## 4. Freeze design before dependent implementation
 
@@ -96,15 +95,15 @@ Reject an incomplete handoff. It must include:
 
 The Orchestrator must inspect the actual diff or relevant repository state where available. A narrative claim alone is not evidence.
 
-## 8. Integration, QA and review
+## 8. Integration, QA and acceptance
 
 1. Integrate child changes in dependency order.
 2. Resolve conflicts without broad unrelated refactoring.
 3. Ensure tests pass at the appropriate level.
 4. Assign independent QA with the approved acceptance criteria and risk scenarios.
-5. Assign an independent Code Reviewer after QA/implementation evidence is available (or in parallel with QA only when review can be meaningful and write sets are stable).
+5. Verify the handoff evidence and the actual diff yourself; assign an independent Code Reviewer (06) on demand for high-risk changes.
 6. For critical areas, require human review: Inventory transitions, Payment/Ledger, Booking/Payment arbitration, idempotency, security-sensitive authorization, migrations, Temporal Workflow versioning, CI and production topology.
-7. Rework findings through explicit correction assignments; retain review history.
+7. Rework findings through explicit correction assignments; retain verification history.
 
 ## 9. Close parent and advance plan
 

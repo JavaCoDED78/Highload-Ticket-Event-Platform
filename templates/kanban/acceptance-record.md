@@ -11,7 +11,7 @@
 - Implementation PR/commit: `[link]`
 - CI/build: `[link and result]`
 - QA report: `[link and verdict]`
-- Code review: `[link and verdict]`
+- Code review (if independently assigned): `[link and verdict]`
 - Security/performance/DB/Workflow evidence: `[as applicable]`
 - Documentation/migration updates: `[links]`
 
@@ -20,7 +20,7 @@
 - [ ] All child assignments accepted
 - [ ] Required tests run and evidence recorded
 - [ ] QA passed
-- [ ] Code review approved
+- [ ] Code review approved (when independently assigned)
 - [ ] Blocking findings resolved
 - [ ] Required human approvals recorded
 - [ ] No unresolved blocker

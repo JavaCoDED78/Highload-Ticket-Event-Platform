@@ -3,7 +3,7 @@
 ## Metadata
 - **Task ID:** `TASK-<number>`
 - **Title:** <short verb-led title>
-- **Status:** `PROPOSED | ANALYSIS | DESIGN_APPROVED | IMPLEMENTING | TESTING | REVIEW | ACCEPTED | BLOCKED`
+- **Status:** `PROPOSED | ANALYSIS | DESIGN_APPROVED | IMPLEMENTING | TESTING | ACCEPTED | BLOCKED`
 - **Primary owner:** <one agent>
 - **Supporting agents:** <list or none>
 - **Target release:** `MVP | RELEASE_1 | ADVANCED`

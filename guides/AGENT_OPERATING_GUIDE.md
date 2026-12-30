@@ -9,7 +9,7 @@
 
 This guide defines how the AI engineering team executes the project's sprint plan. The Orchestrator is the only role that selects a top-level task from the sprint plan, decomposes it and assigns named workers. Specialist agents do not self-select work.
 
-The Kanban board is used to manage the active task, child assignments, dependencies, WIP, handoffs, verification, review, blockers and evidence. The sprint plan remains the ordered source backlog. The specification and approved ADRs remain the technical authority.
+The Kanban board is used to manage the active task, child assignments, dependencies, WIP, handoffs, verification, blockers and evidence. The sprint plan remains the ordered source backlog. The specification and approved ADRs remain the technical authority.
 
 ## 2. Four separate sources of truth
 
@@ -32,7 +32,7 @@ The board must not become an independent backlog. A task card must reference an 
 6. **Controlled parallelism:** multiple children of the same active parent may run concurrently only with frozen contracts, independent write sets, clear dependencies and an integration plan.
 7. **Design before risky implementation:** domain, state, contract, data-ownership, transaction, idempotency, security and topology changes require design/approval first.
 8. **Evidence over claims:** test/build/scan/benchmark results are reported only when actually observed.
-9. **Independent QA and review:** authors do not self-certify critical behavior.
+9. **Independent QA verification:** authors do not self-certify critical behavior.
 10. **Human ownership:** the project owner retains final authority for scope, architecture, high-risk behavior, release decisions and required approvals.
 
 ## 4. Agent roster
@@ -45,7 +45,7 @@ The board must not become an independent backlog. A task card must reference an 
 | 03 | Workflow Engineer | Temporal Workflows, Activities, Saga orchestration and recovery |
 | 04 | Database Engineer | PostgreSQL schemas, migrations, constraints, queries and transaction design |
 | 05 | QA / Test Engineer | Independent test planning, concurrency/failure tests and verification |
-| 06 | Code Reviewer | Independent code/architecture review and findings |
+| 06 | Code Reviewer | On-demand independent code/architecture review and findings (not a mandatory pipeline gate) |
 | 07 | Platform / DevOps Engineer | Gradle/build, runtime wiring, CI/CD, containerization and observability |
 | 08 | Security Engineer | Authentication, authorization, webhook/security controls and threat analysis |
 | 09 | Performance Engineer | Workload design, profiling, k6 and measured performance analysis |
@@ -82,7 +82,6 @@ A **child assignment card** represents one bounded output assigned to one named 
 - Temporal Workflow/Activity implementation;
 - test-plan preparation;
 - independent QA;
-- code review;
 - security/performance/DevOps verification;
 - documentation.
 
@@ -92,7 +91,7 @@ Create only the children needed for the selected plan item. Avoid over-decomposi
 
 Parent columns:
 
-`Selected → Analysis & Decomposition → Active Execution → Integration → QA Verification → Code Review → Acceptance → Done`
+`Selected → Analysis & Decomposition → Active Execution → Integration → QA Verification → Acceptance → Done`
 
 Child assignment columns:
 
@@ -136,9 +135,9 @@ The worker submits changed paths, diff summary, contracts/migrations, exact comm
 
 The Orchestrator validates the handoff and actual repository diff. It integrates in dependency order and resolves conflicts. No overlapping writers are allowed on the same file set.
 
-### 8.9 QA and review
+### 8.9 QA and acceptance verification
 
-Independent QA verifies acceptance criteria and relevant negative/concurrency/failure cases. Independent Code Review checks architecture, maintainability, security, persistence, idempotency and test quality. Findings return through explicit correction assignments.
+Independent QA verifies acceptance criteria and relevant negative/concurrency/failure cases. The Orchestrator verifies the handoff evidence and the actual diff, including architecture, maintainability, security, persistence, idempotency and test quality. An independent Code Reviewer (06) is assigned on demand for high-risk changes. Findings return through explicit correction assignments.
 
 ### 8.10 Acceptance and close
 
@@ -189,7 +188,7 @@ A parent item is Done only when:
 - all required child assignments are accepted;
 - integration is complete;
 - required unit, integration, architecture, migration, Workflow, contract and/or performance tests passed as applicable;
-- independent QA and Code Review are complete;
+- independent QA is complete and the Orchestrator has verified the acceptance evidence;
 - all blocking findings are closed;
 - documentation/contracts/migrations are updated;
 - required human approvals are recorded;
@@ -212,9 +211,9 @@ The Kanban process does not alter the technical baseline:
 - PostgreSQL Testcontainers is required where PostgreSQL semantics matter; H2 is not a substitute.
 - Workflow code remains deterministic and performs I/O through Activities.
 
-## 14. QA, review and human gates
+## 14. QA and human gates
 
-At minimum, critical tasks involving Inventory transitions, Payment/Ledger, Booking/Payment arbitration, idempotency, concurrency, migrations, Temporal versioning, authorization, CI and production topology require human diff review in addition to AI QA/review. The project owner retains final approval for architecture, business-policy, release scope and production decisions.
+At minimum, critical tasks involving Inventory transitions, Payment/Ledger, Booking/Payment arbitration, idempotency, concurrency, migrations, Temporal versioning, authorization, CI and production topology require human diff review in addition to independent AI QA. An independent agent code review (06) may be assigned on demand for high-risk changes. The project owner retains final approval for architecture, business-policy, release scope and production decisions.
 
 ## 15. Metrics
 
@@ -241,6 +240,6 @@ Use:
 - `templates/kanban/worker-assignment.md` for each named assignment;
 - `templates/kanban/agent-handoff.md` for worker completion;
 - `templates/kanban/blocked-report.md` for blockers;
-- `templates/kanban/qa-report.md` and `code-review-report.md` for independent gates.
+- `templates/kanban/qa-report.md` for independent QA; `code-review-report.md` when an independent review is explicitly assigned.
 
 The kit is tool-agnostic and does not itself configure agent runtimes. See `TOOL_INTEGRATION_GUIDE.md`.

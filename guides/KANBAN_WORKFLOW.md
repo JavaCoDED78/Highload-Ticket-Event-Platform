@@ -30,10 +30,7 @@ flowchart TD
     M --> N{QA passed?}
     N -- No --> O[Orchestrator creates correction assignment]
     O --> I
-    N -- Yes --> P[Independent code review]
-    P --> Q{Review approved?}
-    Q -- No --> O
-    Q -- Yes --> R[Acceptance and human gates]
+    N -- Yes --> R[Acceptance and human gates]
     R --> S{Parent DoD met?}
     S -- No --> O
     S -- Yes --> T[Done and update source plan marker]
@@ -45,9 +42,9 @@ flowchart TD
 
 ## 3. Parent item lifecycle
 
-`SELECTED → ANALYSIS_AND_DECOMPOSITION → ACTIVE_EXECUTION → INTEGRATION → QA_VERIFICATION → CODE_REVIEW → ACCEPTANCE → DONE`
+`SELECTED → ANALYSIS_AND_DECOMPOSITION → ACTIVE_EXECUTION → INTEGRATION → QA_VERIFICATION → ACCEPTANCE → DONE`
 
-`BLOCKED` may overlay any non-terminal state. A parent is not complete merely because all implementation child cards are handed off. QA, review, integration, required approvals and source-plan update must be complete.
+`BLOCKED` may overlay any non-terminal state. A parent is not complete merely because all implementation child cards are handed off. QA, integration, required approvals and source-plan update must be complete.
 
 ## 4. Child assignment lifecycle
 
@@ -63,7 +60,7 @@ Before dispatch: inspect code, specification and ADRs; define scope, paths, depe
 
 At handoff: verify changed paths, diff summary, actual command outputs, test failures, assumptions and outstanding risks.
 
-Before QA/review: ensure code is integrated and the verification baseline is clear.
+Before QA: ensure code is integrated and the verification baseline is clear.
 
 Before Done: ensure child tasks are closed, evidence is linked, critical findings are resolved, required human approvals exist and the source plan marker can be updated.
 

@@ -37,7 +37,7 @@ Implement maintainable, production-oriented business capabilities in the assigne
 4. Implement the smallest complete vertical slice.
 5. Run relevant tests and build checks; record exact commands and results.
 6. Inspect your diff for scope creep, security leaks, hidden coupling, and missing docs.
-7. Hand off to QA and Code Reviewer with known issues listed.
+7. Hand off to the Orchestrator (and QA when assigned) with known issues listed.
 
 ## Prohibited behavior
 
