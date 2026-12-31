@@ -29,37 +29,81 @@ not shown here.
 
 ## Diagram
 
+Two views of the same Context: first the actors and the platform,
+then the platform and the external systems. Full relationship
+detail is in the [Relationship index](#relationship-index) below;
+labels in the diagrams are kept short for readability.
+
+### 1. Actors and the Ticket & Event Platform
+
 ```mermaid
 %%{init: {'theme': 'base'}}%%
 C4Context
-    title System Context diagram for the Ticket & Event Platform
+    title Actors and the Ticket & Event Platform
 
-    Person(buyer, "Buyer", "Purchases tickets: browses the catalog, holds seats, creates a booking and pays")
-    Person(organizer, "Organizer", "Manages own events: creates, publishes and cancels events")
-    Person(admin, "Admin / Operator", "Operates the platform: reconciliation, manual retries and incident handling")
-    Person(scanner, "Scanner", "Validates tickets at entry: scans a ticket and marks it used")
+    Person(buyer, "Buyer", "Buys tickets and pays")
+    Person(organizer, "Organizer", "Manages own events")
+    Person(admin, "Admin / Operator", "Runs reconciliation and ops")
+    Person(scanner, "Scanner", "Validates tickets at entry")
 
     System_Boundary(platform, "Ticket & Event Platform") {
-        System(system, "Ticket & Event Platform", "Modular monolith: catalog, inventory, booking, payment, ticketing and operations modules behind one external REST/OpenAPI surface")
+        System(system, "Ticket & Event Platform", "Modular monolith, one REST surface")
     }
 
-    System_Ext(psp, "PSP (Payment Service Provider)", "Authorization, capture, refund and status inquiry; sends signed payment webhooks")
-    System_Ext(keycloak, "Keycloak", "OIDC / OAuth2 identity provider: authentication, roles and scopes")
-
-    Rel(buyer, system, "Browses catalog, holds inventory, creates booking and pays", "HTTPS / REST (OpenAPI)")
-    Rel(buyer, psp, "Completes 3-D Secure challenge via redirect returned by the platform", "HTTPS (browser redirect)")
-    Rel(psp, system, "Delivers signed payment status webhooks; status inquiry is the source of truth, not the browser return", "HTTPS webhook")
-    Rel(system, psp, "Authorizes, captures, refunds and queries payment status", "HTTPS (PSP adapter)")
-    Rel(organizer, system, "Creates, publishes and cancels own events; checks ownership of the event", "HTTPS / REST (OpenAPI)")
-    Rel(admin, system, "Runs reconciliation and manual operations through the protected Admin API", "HTTPS / REST (OpenAPI)")
-    Rel(scanner, system, "Validates a ticket at entry (ISSUED to USED at most once)", "HTTPS / REST (OpenAPI)")
-    Rel(buyer, keycloak, "Signs in (Authorization Code + PKCE)", "OIDC / OAuth2")
-    Rel(organizer, keycloak, "Signs in (Authorization Code + PKCE)", "OIDC / OAuth2")
-    Rel(admin, keycloak, "Signs in (Authorization Code + PKCE)", "OIDC / OAuth2")
-    Rel(scanner, keycloak, "Signs in (Authorization Code + PKCE)", "OIDC / OAuth2")
-    Rel(system, keycloak, "Validates access JWT against cached JWKS; checks scopes and roles", "HTTPS / JWKS")
+    Rel(buyer, system, "Browses, holds, books, pays", "HTTPS / REST")
+    Rel(organizer, system, "Creates, publishes, cancels", "HTTPS / REST")
+    Rel(admin, system, "Reconciliation and ops", "HTTPS / REST")
+    Rel(scanner, system, "Validates ticket at entry", "HTTPS / REST")
 
 ```
+
+### 2. Platform and external systems
+
+```mermaid
+%%{init: {'theme': 'base'}}%%
+C4Context
+    title Platform and external systems
+
+    Person(buyer, "Buyer", "Buys tickets and pays")
+    Person(organizer, "Organizer", "Manages own events")
+    Person(admin, "Admin / Operator", "Runs reconciliation and ops")
+    Person(scanner, "Scanner", "Validates tickets at entry")
+
+    System_Boundary(platform, "Ticket & Event Platform") {
+        System(system, "Ticket & Event Platform", "Modular monolith, one REST surface")
+    }
+
+    System_Ext(psp, "PSP (Payment Service Provider)", "Payments: auth, capture, refund")
+    System_Ext(keycloak, "Keycloak", "OIDC identity provider")
+
+    Rel(buyer, psp, "3-D Secure challenge", "HTTPS")
+    Rel(psp, system, "Signed payment webhooks", "HTTPS webhook")
+    Rel(system, psp, "Authorize, capture, refund", "HTTPS")
+    Rel(buyer, keycloak, "Signs in", "OIDC")
+    Rel(organizer, keycloak, "Signs in", "OIDC")
+    Rel(admin, keycloak, "Signs in", "OIDC")
+    Rel(scanner, keycloak, "Signs in", "OIDC")
+    Rel(system, keycloak, "Validates access JWT", "HTTPS / JWKS")
+
+```
+
+## Relationship index
+
+| # | Source | Target | Description |
+|---|--------|--------|-------------|
+| 1 | Buyer | Ticket & Event Platform | Browses catalog, holds inventory, creates booking and pays |
+| 2 | Buyer | PSP (Payment Service Provider) | Completes 3-D Secure challenge via redirect returned by the platform |
+| 3 | PSP (Payment Service Provider) | Ticket & Event Platform | Delivers signed payment status webhooks; status inquiry is the source of truth, not the browser return |
+| 4 | Ticket & Event Platform | PSP (Payment Service Provider) | Authorizes, captures, refunds and queries payment status |
+| 5 | Organizer | Ticket & Event Platform | Creates, publishes and cancels own events; checks ownership of the event |
+| 6 | Admin / Operator | Ticket & Event Platform | Runs reconciliation and manual operations through the protected Admin API |
+| 7 | Scanner | Ticket & Event Platform | Validates a ticket at entry (ISSUED to USED at most once) |
+| 8 | Buyer | Keycloak | Signs in (Authorization Code + PKCE) |
+| 9 | Organizer | Keycloak | Signs in (Authorization Code + PKCE) |
+| 10 | Admin / Operator | Keycloak | Signs in (Authorization Code + PKCE) |
+| 11 | Scanner | Keycloak | Signs in (Authorization Code + PKCE) |
+| 12 | Ticket & Event Platform | Keycloak | Validates access JWT against cached JWKS; checks scopes and roles |
+
 
 ## How to read it
 
@@ -100,5 +144,5 @@ C4Context
 ## Verification
 
 Render check is recorded in the task handoff for 1.3-01 (exact
-command and observed result). The diagram uses the Mermaid
+command and observed result). Both diagrams use the Mermaid
 `C4Context` diagram type.
