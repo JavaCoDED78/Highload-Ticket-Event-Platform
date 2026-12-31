@@ -1,13 +1,15 @@
 # Booking State Diagram — Ticket & Event Platform
 
 > Status: design-phase artifact for sprint plan block **1.4**
-> (task **1.4-01**). This diagram is derived from the narrative of
-> Technical Specification v2.14. No Booking state machine has been
-> implemented yet; this file is not evidence of implementation, and
-> it is **not** the canonical transition table. The canonical table
-> is a future artifact: ADR-010 (sprint plan block 4.8), to be
-> detailed by task 1.4-02. Where the narrative below leaves a guard
-> or a terminal choice open, that is recorded explicitly in
+> (tasks **1.4-01** diagram and **1.4-02** transition table). The
+> diagram and the [transition table](#transition-table) below are
+> derived from the narrative of Technical Specification v2.14. No
+> Booking state machine has been implemented yet; this file is not
+> evidence of implementation. The table is the block-1.4 working
+> transition table; the canonical transition table remains ADR-010
+> (sprint plan block 4.8). Where the narrative leaves a guard or a
+> terminal choice open, that is recorded explicitly in the table
+> (marked `OPEN — OQ-11/OQ-12, ADR-010`) and in
 > [Unresolved / deferred to ADR-010](#unresolved--deferred-to-adr-010)
 > instead of being invented here.
 
@@ -22,7 +24,9 @@ Booking states (see [Non-states](#non-states-workflow-internal-steps)).
 ## Sources
 
 - `docs/plan/sprints_v2_14.md` — block 1.4 (depends on block 1.2),
-  task 1.4-01: diagram with all 11 statuses, all reachable.
+  task 1.4-01: diagram with all 11 statuses, all reachable; task
+  1.4-02: transition table (from, command/event, guard, to, side
+  effects), terminal statuses without outgoing regressions.
 - [docs/spec/v2_14.md](../spec/v2_14.md) — §3.4.4 (hold TTL, expiry
   only after a confirmed Inventory release), §3.5.1 (durable
   creation, `reservationId` saved before Inventory,
@@ -171,6 +175,56 @@ source section:
   `FAILED` have no outgoing transitions: duplicate commands and
   webhooks do not regress a terminal status.
 
+## Transition table
+
+One row per state-to-state edge of the diagram above — 29 rows,
+no omissions and no invented edges. The initial edge
+`[*] --> HOLD_PENDING` (durable `POST /bookings` creation, §3.5.1)
+is the entry trigger, not a state-to-state transition, and is
+covered by the [Status table](#status-table) instead. Terminal
+statuses `CANCELLED`, `EXPIRED`, and `FAILED` have **no outgoing
+rows**: duplicate commands and webhooks do not regress a terminal
+status (§5.1). `CONFIRMED` is not terminal — it has exactly one
+outgoing row, to `CANCEL_REQUESTED`. Rows marked
+`OPEN — OQ-11/OQ-12, ADR-010` keep the guard or terminal choice
+explicitly undecided (see
+[Unresolved / deferred to ADR-010](#unresolved--deferred-to-adr-010)
+and `docs/architecture/risks.md`); the winner of a race between
+concurrent commands (pay / cancel / expiry / confirmation) is not
+decided here — that is task 1.4-03.
+
+| From | Command / event | Guard | To | Side effects |
+|---|---|---|---|---|
+| `HOLD_PENDING` | Inventory hold confirmed | Inventory confirms the hold for the `reservationId` saved before the first Inventory call (§3.5.1) | `HELD` | Fix `HELD` and the price snapshot (§3.5.1, §4.2) |
+| `HOLD_PENDING` | `RESERVATION_CANCELLED` — release won before hold | Inventory release for the same `reservationId` completed before the hold (§3.5.1) | `CANCELLED` | No `hold` retry; `booking_item_units` marked cancelled (§3.5.1) |
+| `HOLD_PENDING` | Cancel command accepted | `POST /bookings/{id}/cancel` accepted: owner check, `Idempotency-Key`, aggregate version (§3.5.2, §3.5.4) | `CANCEL_REQUESTED` | Record `CANCEL_REQUESTED` in `workflow_command_outbox` in the same transaction (§3.5.1); release only via a safe Inventory command (§3.5.4) |
+| `HOLD_PENDING` | Definitive hold or fraud refusal | OPEN — OQ-11, ADR-010: which definitive hold/fraud refusals terminate as `FAILED` versus retry/reconcile by `reservationId`, and the retry bound, are undecided (§3.5.1, §5.1) | `FAILED` | OPEN — OQ-11: no side effects specified beyond the terminal outcome; do not invent a retry/reconcile boundary here |
+| `HOLD_PENDING` | Unknown Inventory hold result | Timeout, reset, crash, or lost response after the hold request may have been sent — unknown outcome, not failure (§3.5.1, §4.4) | `RECONCILIATION_REQUIRED` | Retry / status inquiry by the same `reservationId`; no release on assumption (§3.5.1); reconciliation case (§3.12) |
+| `HELD` | `pay` / `PAY_REQUESTED` | Booking is `HELD` and remaining TTL is at least the configured minimum (5 minutes, §3.13) (§3.5.3) | `PAYMENT_PENDING` | Record the intent and `PAY_REQUESTED` in `workflow_command_outbox` in the same transaction; a repeated signal creates no second payment (§3.5.3) |
+| `HELD` | Cancel before authorize | Cancel accepted before authorize is sent (§3.5.4, §4.5) | `CANCEL_REQUESTED` | Inventory releases the hold; the repeated cancel command is safe (§3.5.4, §4.5) |
+| `HELD` | Hold expiry with confirmed Inventory release | `hold_expires_at` passed **and** Inventory release committed (resource still `HELD`, `reservationId` match, database time, §3.4.4) | `EXPIRED` | Passage of `hold_expires_at` alone changes nothing (§3.4.4, §5.5); a later successful authorize is voided (`VOID`), never re-held (§3.4.4, §3.5.3) |
+| `PAYMENT_PENDING` | PSP requires 3-D Secure | PSP requires 3-D Secure/SCA during authorize (§3.5.3, §3.6.2) | `REQUIRES_ACTION` | Client receives only `actionUrl` / redirect metadata, no PSP secrets; wait for a verified webhook or server-to-server status inquiry — a browser return is not proof (§3.5.3) |
+| `PAYMENT_PENDING` | Confirmed capture + SOLD + issuance complete | Confirmed capture, Inventory `ALLOCATED → SOLD`, and issuance for every order unit; conditional transition only when no cancel intent is recorded (§3.5.3, §3.5.4, §5.5) | `CONFIRMED` | Inventory `HELD → ALLOCATED → SOLD` sequence (§3.5.3, §4.2); issuance idempotent by stable IDs; a temporary Ticketing failure retries issuance without cancelling the successful capture (§3.5.3) |
+| `PAYMENT_PENDING` | Cancel after capture sent or `CAPTURE_UNKNOWN` | Cancel accepted while capture is sent or unknown (§3.5.4, §4.5) | `CANCEL_REQUESTED` | Resource stays `ALLOCATED`; no release until a trustworthy capture result (§3.5.4, §4.5, §5.5) |
+| `PAYMENT_PENDING` | Trustworthy authorize or capture decline | Decline is trustworthy (verified webhook or status inquiry), not `UNKNOWN`; declines requiring void/release use `COMPENSATION_PENDING` instead (§4.4.1, §4.4.2) | `FAILED` | Terminal; record the decline; no release on assumption — release only via a safe Inventory command after a trustworthy result (§4.4.1, §4.4.2) |
+| `PAYMENT_PENDING` | Authorize or capture `UNKNOWN` | Timeout, reset, crash, or lost response after the operation may have been sent — unknown outcome, not failure (§3.5, §4.4, §5.2) | `RECONCILIATION_REQUIRED` | Inventory stays `ALLOCATED` for an unknown capture; status inquiry / verified webhook; reconciliation case (§4.4.2, §3.12) |
+| `PAYMENT_PENDING` | Trustworthy capture failure needs compensation | Capture definitively failed and void/release compensation is required (§3.5.4, §4.4.2) | `COMPENSATION_PENDING` | Void/release in an admissible order; release only after a trustworthy result (§3.5.4, §4.5) |
+| `REQUIRES_ACTION` | Challenge resolved by verified webhook or status inquiry | Verified webhook or server-to-server status inquiry resolves the challenge and the hold is still valid (never a browser return, §3.5.3) | `PAYMENT_PENDING` | Resume the authorize → `ALLOCATED` → capture → `SOLD` → issuance sequence (§3.5.3) |
+| `REQUIRES_ACTION` | Action deadline with confirmed Inventory release | Deadline reached (earlier of the challenge deadline and `hold_expires_at`) without a confirmed result, and Inventory release committed (§3.5.3, §3.4.4) | `EXPIRED` | Preserve the `VOID` intent for a late successful authorize; the expired hold is not recreated (§3.5.3, §4.4.1) |
+| `REQUIRES_ACTION` | Cancel while awaiting action | Cancel accepted while the action is pending (§3.5.4, §4.5) | `CANCEL_REQUESTED` | No release on assumption while authorize is unknown; a late successful authorize receives `VOID` (§3.5.4, §4.5) |
+| `REQUIRES_ACTION` | No trustworthy result after deadline | Deadline passed with no verified webhook or status-inquiry result (§3.5.3) | `RECONCILIATION_REQUIRED` | Payment stays `UNKNOWN`; preserve the `VOID` intent; reconciliation case (§3.5.3, §3.12) |
+| `CONFIRMED` | Cancel after `CONFIRMED` via `START_REFUND` | Cancel accepted after `CONFIRMED`; automatic refund is blocked if any ticket is `USED` without a separate approved policy (§3.5.4, §4.5) | `CANCEL_REQUESTED` | Record `START_REFUND` in `workflow_command_outbox` (`RefundWorkflow`, `REJECT_DUPLICATE`); `CANCEL_REQUESTED` is fixed at command acceptance; no separate Booking refund status (§3.5.4, §4.5) |
+| `CANCEL_REQUESTED` | Cancellation completed after trustworthy result | Cancellation completed on a trustworthy result (release, void, or successful refund) (§3.5.4, §4.5) | `CANCELLED` | After a successful refund, tickets become `REFUNDED` and Inventory availability follows the refund rules (§4.5); `booking_item_units` deactivated (§4.3) |
+| `CANCEL_REQUESTED` | Void, refund, or release compensation in progress | Trustworthy result shows compensation is required (§3.5.4, §4.4.2) | `COMPENSATION_PENDING` | If tickets exist, Ticketing atomically cancels all `ISSUED` tickets before the refund is sent (§4.5); release only after a trustworthy void result (§3.5.4) |
+| `CANCEL_REQUESTED` | Capture, void, or refund `UNKNOWN` | Timeout, reset, crash, or lost response after the operation may have been sent (§3.5, §4.4) | `RECONCILIATION_REQUIRED` | Resource stays `ALLOCATED` while capture is unknown; no release on assumption (§4.5, §5.5); reconciliation case (§3.12) |
+| `COMPENSATION_PENDING` | Compensation completed | Compensation finished; the terminal choice is OPEN — OQ-12, ADR-010: `CANCELLED` versus `FAILED` and the conditions are undecided (§3.5.4, §4.5, §5.1) | `CANCELLED` | OPEN — OQ-12: effects depend on the compensation type (void/release/refund); no terminal choice is invented here |
+| `COMPENSATION_PENDING` | Compensation completed with trustworthy failure | Compensation finished with a trustworthy failure; the terminal choice is OPEN — OQ-12, ADR-010 (§3.5.4, §4.5, §5.1) | `FAILED` | OPEN — OQ-12: effects depend on the compensation type; no terminal choice is invented here |
+| `COMPENSATION_PENDING` | Void or refund `UNKNOWN` | Timeout, reset, crash, or lost response after void/refund may have been sent (§3.5, §4.4, §3.13) | `RECONCILIATION_REQUIRED` | No release on assumption; an unfinished refund keeps the ticket cancelled and the resource unavailable until the case resolves (§3.13, §3.12) |
+| `RECONCILIATION_REQUIRED` | Trustworthy result resumes payment | Trustworthy result arrives and the hold is still valid (§4.4.1, §3.5.3) | `PAYMENT_PENDING` | Continue authorize/capture/allocate as in §3.5.3; if the hold has expired, use the `EXPIRED` row instead (§4.4.1) |
+| `RECONCILIATION_REQUIRED` | Hold expiry with confirmed Inventory release | `hold_expires_at` passed and Inventory release committed (§3.4.4, §4.4.1) | `EXPIRED` | Preserve the `VOID` intent for a late successful authorize (§4.4.1) |
+| `RECONCILIATION_REQUIRED` | Cancellation decision on trustworthy result | Trustworthy result arrives and the cancellation decision is taken (§3.5.4, §4.5) | `CANCEL_REQUESTED` | Release/void only after the trustworthy result; no release on assumption (§3.5.4, §4.5) |
+| `RECONCILIATION_REQUIRED` | Trustworthy failure starts compensation | Trustworthy failure confirmed (§4.4.2, §3.5.4) | `COMPENSATION_PENDING` | Void/release/refund compensation in an admissible order; tickets are cancelled before refund if issued (§4.5) |
+
 ## Status table
 
 | State | Entry trigger | Terminal? |
@@ -222,9 +276,11 @@ The exact command and observed result are recorded in
 
 ## Unresolved / deferred to ADR-010
 
-This diagram does not fix every guard. The following are
-deliberately left to the canonical transition table in ADR-010
-(task 1.4-02) and the concurrent-transition table (task 1.4-03):
+The transition table above records every diagram edge, but it does
+not fix the following guards. They stay explicitly open in the
+table (marked `OPEN — OQ-11/OQ-12, ADR-010`) and are deferred to
+the canonical transition table in ADR-010 (block 4.8) and the
+concurrent-transition table (task 1.4-03):
 
 - The exact guard for `HOLD_PENDING → FAILED` (which definitive
   hold/fraud refusals end the booking versus retry/reconcile).
@@ -273,6 +329,40 @@ Verification was run in the `wt/1.4-01` worktree:
 
    Observed: `OK: all relative Markdown links resolve`, exit `0`.
 
+Transition-table verification (task 1.4-02, run in the
+`wt/1.4-02` worktree):
+
+4. Diagram-edge ↔ table-row equality (scratch script, not
+   committed): parse the `stateDiagram-v2` edges and the
+   `## Transition table` rows and assert the row `(From, To)`
+   pairs equal the state-to-state edge set exactly (same count,
+   no duplicates, no extras), that `CANCELLED`, `EXPIRED`, and
+   `FAILED` have no outgoing rows, that `CONFIRMED` has exactly
+   one outgoing row, and that the `OPEN — OQ-11/OQ-12` markers
+   are present:
+
+   ```bash
+   python3 <scratch>/verify_booking_transition_table.py docs/diagrams/booking-state.md
+   ```
+
+   Observed: `diagram edges total: 30, state-to-state: 29`,
+   `table rows: 29`, `row (From, To) pairs == diagram
+   state-to-state edge set: OK`, `CANCELLED: no outgoing rows
+   OK`, `EXPIRED: no outgoing rows OK`, `FAILED: no outgoing
+   rows OK`, `CONFIRMED: exactly one outgoing row to
+   CANCEL_REQUESTED OK`, `OPEN markers for OQ-11/OQ-12 present:
+   OK`, `RESULT: PASS - table covers all 29 state-to-state edges
+   exactly, terminals have no outgoing rows`, exit `0`.
+
+5. Markdown link check (re-run after adding the table):
+
+   ```bash
+   python3 tools/check_markdown_links.py
+   ```
+
+   Observed: `OK: all relative Markdown links resolve`, exit `0`.
+
 No other tests were run: there is no Booking state-machine code in
-this task (diagram only, block 1.4), so unit/integration/ArchUnit
-suites are not applicable and none is claimed as passed.
+this task (diagram and transition table only, block 1.4), so
+unit/integration/ArchUnit suites are not applicable and none is
+claimed as passed.
