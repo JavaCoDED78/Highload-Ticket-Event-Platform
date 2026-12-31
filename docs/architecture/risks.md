@@ -41,6 +41,16 @@ corresponding ADR before production rollout.
 | OQ-09 | Target Ticket Validation profile: scanners at gates, number of gates, offline requirements. | Spec §20.9 | `02-backend-engineer` | Open | TBD — ticketing NFR profile |
 | OQ-10 | Extraction of Inventory, Payment, or Ticketing into separate services, allowed only by ADR after measurements and operational-cost analysis. | Spec §20.10 | `01-domain-system-architect` | Open | TBD — ADR (sprint 12) |
 
+## Open questions — Booking state machine (deferred from 1.4-01)
+
+Deferred in `docs/diagrams/booking-state.md` (Unresolved / deferred to ADR-010); not decided here.
+
+| ID | Question | Source | Owner | Status | Closing ADR / evidence |
+|---|---|---|---|---|---|
+| OQ-11 | Guard for `HOLD_PENDING → FAILED` — which definitive hold/fraud refusals terminate the booking as `FAILED` versus retry/reconcile by `reservationId`, and the retry bound. | `docs/spec/v2_14.md` §3.5.1 (step 6), §5.1; `docs/diagrams/booking-state.md` (Unresolved) | `01-domain-system-architect` | Open | task 1.4-02; canonical ADR-010 (block 4.8, tasks 4.8-01/4.8-02) |
+| OQ-12 | Terminal state after completed compensation — `CANCELLED` vs `FAILED`, and under which conditions. | `docs/spec/v2_14.md` §3.5.4, §4.5, §5.1; `docs/diagrams/booking-state.md` (Unresolved) | `01-domain-system-architect` | Open | task 1.4-02; canonical ADR-010 (block 4.8, tasks 4.8-01/4.8-02) |
+| OQ-13 | Race precedence for `pay` / `cancel` / expiry / confirmation — winner per pair (e.g. pay vs cancel, cancel vs expiry, confirm vs cancel). | `docs/spec/v2_14.md` §3.5.4, §4.5; `docs/diagrams/booking-state.md` (Unresolved) | `03-workflow-engineer` | Open | task 1.4-03; canonical ADR-010 (block 4.8, task 4.8-01) |
+
 ## Risks
 
 Risks derived from the non-negotiable invariants in root `AGENTS.md` /
