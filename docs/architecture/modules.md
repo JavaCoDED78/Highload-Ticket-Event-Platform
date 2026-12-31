@@ -1,7 +1,7 @@
 # Module Interfaces — Ticket & Event Platform
 
 > Status: design-phase artifact for sprint plan block **1.3**
-> (tasks **1.3-04**, **1.3-05**, and **1.3-06**). This file describes the approved baseline in
+> (tasks **1.3-04**, **1.3-05**, **1.3-06**, and **1.3-07**). This file describes the approved baseline in
 > Technical Specification v2.14. No module shown here has been
 > implemented yet; this file is not evidence of implementation.
 
@@ -18,13 +18,12 @@ callers, owners, or operations.
 
 The `fraud` section (task 1.3-06) is written in
 [Fraud](#fraud) below. The `operations` section (task 1.3-07)
-is **not** written here; see
-[Planned sections](#planned-sections-not-yet-written).
+is written in [Operations](#operations) below.
 
 ## Sources
 
 - `docs/plan/sprints_v2_14.md` — block 1.3, tasks 1.3-04, 1.3-05,
-  and 1.3-06 (dependency on block 1.2 satisfied: all 1.2 tasks are marked
+  1.3-06, and 1.3-07 (dependency on block 1.2 satisfied: all 1.2 tasks are marked
   done).
 - [Specification §2.2](../spec/v2_14.md) — sources of truth: the
   data-ownership table and the logical schema-ownership constraint
@@ -40,6 +39,20 @@ is **not** written here; see
   tables, preserved in [Fraud](#fraud); §2.5 states that the
   Fraud Rule Engine in the MVP is part of Booking with a hard
   timeout and an explicit `ALLOW`/`REVIEW`/`DENY` error policy.
+- [Specification §3.12](../spec/v2_14.md) and
+  [Specification §6.7.1](../spec/v2_14.md) — Reconciliation:
+  the Must Have priority, workers inside owner modules with a
+  single reconciliation-case model and no separate deployable
+  service, `modules/operations` as a read/admin orchestrator
+  issuing owner-module commands through their public APIs, the
+  mandatory checks, the `reconciliation_cases` model, statuses,
+  lease/optimistic lock, protected Admin API access, and the
+  rule that an open case does not free `ALLOCATED` while the
+  financial outcome is unknown, preserved in
+  [Operations](#operations); §6.7.1 also states that
+  reconciliation cases are physically stored by the owner of the
+  detected aggregate or in a separate operational schema, with
+  actions only through the owner's API.
 - [Module dependencies diagram](../diagrams/module-dependencies.md)
   — task 1.3-03 (module-to-module dependency graph; this table
   additionally covers the REST, PSP webhook, and Admin API
@@ -160,13 +173,85 @@ Redis blocklist with TTL and audit. The Redis blocklist is an
 operational mechanism — an operational projection of sanctions,
 not the sole long-term store of sanctions.
 
-## Planned sections (not yet written)
+## Operations
 
-The following block 1.3 tasks will add sections to this file;
-they are intentionally not pre-written here:
+Transfer, without omission, duplication, or alteration, the
+Reconciliation description from
+[specification §3.12](../spec/v2_14.md), the reconciliation-case
+storage statement from
+[specification §6.7.1](../spec/v2_14.md), and the §7.1 row 10
+and typed-interface rule preserved above.
 
-- **1.3-07** — `operations`: read/admin orchestrator with no
-  access to other modules' tables.
+**Read/admin orchestrator only.** `operations` is only a
+read/admin orchestrator — authorization, audit, and four-eyes
+control — for reconciliation cases. It owns no Catalog,
+Inventory, Booking, Payment, or Ticketing data. It performs no
+direct reads or writes of other modules' tables and does no
+direct SQL repair: reconciliation does not rewrite other
+modules' tables and does not fix data by direct SQL.
+
+**No separate deployable service on the MVP.** Reconciliation
+is Must Have. On the MVP it is a set of workers inside the
+owner modules and a single reconciliation-case model; a
+separate deployable service is not created.
+
+**Commands through the owning module's public API.** All
+corrective and manual commands go through the owning module's
+public API — a typed application interface/port, as with other
+internal module calls (§7.1). The Admin API → Reconciliation
+row is: view a case and permitted commands through the data
+owners. `operations` issues owner-module commands through
+their public APIs, never changing other modules' tables
+directly.
+
+**Mandatory checks.** The §3.12 mandatory checks are:
+
+- Booking created, but the hold is not completed / not found;
+- Inventory hold exists, but Booking does not confirm its state;
+- Payment captured, but Booking is not finished;
+- Payment/operation has an unknown status;
+- Inventory `ALLOCATED` longer than the permitted time;
+- an expired `HELD` is not released;
+- `SOLD` inventory without an issued Ticket;
+- Ticket issued with a mismatched Booking/Payment;
+- webhook saved, but not processed;
+- Ledger or PSP settlement discrepancy;
+- stuck Saga compensation;
+- unfulfilled `VOID`/`REFUND` intent;
+- an event stuck in `PUBLISHING` or cancellation.
+
+For each case, the data owner, detecting worker, maximum age,
+alert, safe automatic action, and criterion for moving to the
+manual queue are specified.
+
+**Case model.** The minimal `reconciliation_cases` model (§3.12)
+is:
+
+- `id`, `case_type`, `aggregate_type`, `aggregate_id`;
+- `status`, `severity`, `detected_at`, `last_attempt_at`;
+- `owner`, `attempt_count`, `next_attempt_at`;
+- `resolution_type`, `resolution_reference`, `resolved_at`;
+- `operator_id`, `reason`, `audit_reference` for manual decisions.
+
+Statuses: `OPEN`, `PROCESSING`, `RETRY_SCHEDULED`,
+`MANUAL_REVIEW`, `QUARANTINED`, `RESOLVED`. Processing one
+case is protected by a lease/optimistic lock, so a repeated
+worker does not execute one action twice; one case action
+executes once. Cases are physically stored by the owner of the
+detected aggregate or in a separate operational schema (§6.7.1);
+actions are executed only through the owner's API.
+
+**Operator access.** The operator works through the protected
+Admin API / operational panel, not through direct SQL. Access
+is limited to `admin:operations`; actions require a reason and
+an audit trail. Manual financial adjustments in production
+require four-eyes control — separation of the initiator and
+the approving person. Any manual retry uses the original
+operation ID.
+
+**Open case.** An open case does not cancel automatic checks.
+`ALLOCATED` must not be freed while the result of the financial
+operation is unknown.
 
 ## Verification
 
@@ -183,4 +268,18 @@ interface, `ALLOW`/`REVIEW`/`DENY` decisions with bounded time,
 pre-defined unavailability policy, and the Redis blocklist as an
 operational projection) and the Markdown link check are recorded
 in the task handoff for 1.3-06 (exact commands and observed
+results). Completeness of the Operations section against
+§3.12, §6.7.1, and §7.1 row 10 (read/admin orchestrator only
+with no direct access to other modules' tables, workers inside
+owner modules and no separate deployable service on the MVP,
+commands through the owning module's public API, the 13
+mandatory checks, the `reconciliation_cases` fields and
+`OPEN`/`PROCESSING`/`RETRY_SCHEDULED`/`MANUAL_REVIEW`/
+`QUARANTINED`/`RESOLVED` statuses with lease/optimistic lock,
+storage by aggregate owner or separate operational schema,
+protected Admin API with `admin:operations`, reason and audit
+trail, four-eyes control, original operation ID on manual
+retry, and no freeing of `ALLOCATED` while the financial
+outcome is unknown) and the Markdown link check are recorded
+in the task handoff for 1.3-07 (exact commands and observed
 results).
