@@ -8,7 +8,7 @@ Checks every ``| OQ-<nn> |`` / ``| R-<nn> |`` table row for:
 - numeric IDs not contiguous from ``01`` within a prefix;
 - rows not having exactly 6 cells;
 - Owner empty or not a backticked profile (e.g. `` `02-backend-engineer` ``);
-- Status other than ``Open`` or ``Closed``;
+- Status other than ``Open``, ``In progress`` or ``Closed``;
 - an empty closing-gate cell.
 
 Exit code: 0 = register is valid, 1 = one or more violations (each
@@ -25,7 +25,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_PATH = "docs/architecture/risks.md"
 ROW_RE = re.compile(r"^\|\s*(OQ|R)-(\d+)\s*\|")
 OWNER_RE = re.compile(r"^`[^`\s]+`$")
-VALID_STATUSES = {"Open", "Closed"}
+VALID_STATUSES = {"Open", "In progress", "Closed"}
 EXPECTED_CELLS = 6
 
 
@@ -87,7 +87,7 @@ def validate_text(text: str) -> list[str]:
         if status not in VALID_STATUSES:
             violations.append(
                 f"line {lineno}: {entry_id} Status {status!r} is not "
-                "'Open' or 'Closed'")
+                "'Open', 'In progress' or 'Closed'")
         if not closing_gate:
             violations.append(
                 f"line {lineno}: {entry_id} closing-gate cell is empty")

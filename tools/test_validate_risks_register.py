@@ -79,6 +79,11 @@ class ValidateTextTest(unittest.TestCase):
         self.assertTrue(any("not a backticked profile" in v
                             for v in violations), violations)
 
+    def test_in_progress_status_passes(self):
+        violations = validator.validate_text(
+            make_row("OQ-01", status="In progress"))
+        self.assertEqual(violations, [])
+
     def test_bad_status_fails(self):
         violations = validator.validate_text(
             make_row("OQ-01", status="Pending"))
