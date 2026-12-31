@@ -1,14 +1,16 @@
 # Booking State Diagram — Ticket & Event Platform
 
 > Status: design-phase artifact for sprint plan block **1.4**
-> (tasks **1.4-01** diagram and **1.4-02** transition table). The
-> diagram and the [transition table](#transition-table) below are
-> derived from the narrative of Technical Specification v2.14. No
-> Booking state machine has been implemented yet; this file is not
-> evidence of implementation. The table is the block-1.4 working
-> transition table; the canonical transition table remains ADR-010
+> (tasks **1.4-01** diagram, **1.4-02** transition table, and
+> **1.4-03** concurrent-transition table). The diagram, the
+> [transition table](#transition-table), and the
+> [concurrent-transition table](#concurrent-transition-table) below
+> are derived from the narrative of Technical Specification v2.14.
+> No Booking state machine has been implemented yet; this file is
+> not evidence of implementation. The tables are the block-1.4
+> working tables; the canonical transition table remains ADR-010
 > (sprint plan block 4.8). Where the narrative leaves a guard or a
-> terminal choice open, that is recorded explicitly in the table
+> terminal choice open, that is recorded explicitly in the tables
 > (marked `OPEN — OQ-11/OQ-12, ADR-010`) and in
 > [Unresolved / deferred to ADR-010](#unresolved--deferred-to-adr-010)
 > instead of being invented here.
@@ -26,7 +28,9 @@ Booking states (see [Non-states](#non-states-workflow-internal-steps)).
 - `docs/plan/sprints_v2_14.md` — block 1.4 (depends on block 1.2),
   task 1.4-01: diagram with all 11 statuses, all reachable; task
   1.4-02: transition table (from, command/event, guard, to, side
-  effects), terminal statuses without outgoing regressions.
+  effects), terminal statuses without outgoing regressions; task
+  1.4-03: concurrent-transition table (pay, cancel, expiry,
+  confirm), winner named for every pair.
 - [docs/spec/v2_14.md](../spec/v2_14.md) — §3.4.4 (hold TTL, expiry
   only after a confirmed Inventory release), §3.5.1 (durable
   creation, `reservationId` saved before Inventory,
@@ -188,10 +192,11 @@ status (§5.1). `CONFIRMED` is not terminal — it has exactly one
 outgoing row, to `CANCEL_REQUESTED`. Rows marked
 `OPEN — OQ-11/OQ-12, ADR-010` keep the guard or terminal choice
 explicitly undecided (see
-[Unresolved / deferred to ADR-010](#unresolved--deferred-to-adr-010)
-and `docs/architecture/risks.md`); the winner of a race between
-concurrent commands (pay / cancel / expiry / confirmation) is not
-decided here — that is task 1.4-03.
+[Unresolved / deferred to ADR-010](#unresolved--deferred-to-adr-010)).
+The winner of a race between concurrent commands (pay / cancel /
+expiry / confirmation) is decided in the
+[Concurrent-transition table](#concurrent-transition-table) below
+(task 1.4-03), reusing the states and guards of this table.
 
 | From | Command / event | Guard | To | Side effects |
 |---|---|---|---|---|
@@ -224,6 +229,46 @@ decided here — that is task 1.4-03.
 | `RECONCILIATION_REQUIRED` | Hold expiry with confirmed Inventory release | `hold_expires_at` passed and Inventory release committed (§3.4.4, §4.4.1) | `EXPIRED` | Preserve the `VOID` intent for a late successful authorize (§4.4.1) |
 | `RECONCILIATION_REQUIRED` | Cancellation decision on trustworthy result | Trustworthy result arrives and the cancellation decision is taken (§3.5.4, §4.5) | `CANCEL_REQUESTED` | Release/void only after the trustworthy result; no release on assumption (§3.5.4, §4.5) |
 | `RECONCILIATION_REQUIRED` | Trustworthy failure starts compensation | Trustworthy failure confirmed (§4.4.2, §3.5.4) | `COMPENSATION_PENDING` | Void/release/refund compensation in an admissible order; tickets are cancelled before refund if issued (§4.5) |
+
+## Concurrent-transition table
+
+All 6 unordered pairs among the four competing transitions — `pay`,
+`cancel`, `expiry`, and `confirm` — with the winner named for each
+pair. The four transitions, as used in the
+[Transition table](#transition-table) above:
+
+- **pay** — `HELD → PAYMENT_PENDING` (`PAY_REQUESTED`, minimum
+  remaining TTL, §3.5.3).
+- **cancel** — `→ CANCEL_REQUESTED` before authorize, after capture
+  sent / `CAPTURE_UNKNOWN`, or after `CONFIRMED` via `START_REFUND`
+  (§3.5.4, §4.5).
+- **expiry** — `→ EXPIRED` only after a confirmed Inventory release;
+  the passage of `hold_expires_at` alone changes nothing (§3.4.4).
+- **confirm** — `PAYMENT_PENDING → CONFIRMED` only on confirmed
+  capture, Inventory `SOLD`, and issuance for every order unit,
+  conditionally when no cancel intent is recorded (§3.5.3, §3.5.4,
+  §5.5).
+
+A pair only competes while both transitions are applicable from the
+current Booking state (for example, `confirm` only from
+`PAYMENT_PENDING`, `expiry` only from `HELD`, `REQUIRES_ACTION`, or
+`RECONCILIATION_REQUIRED`). "Winner" means the first durable /
+conditional transition committed — by aggregate version for
+`pay`/`cancel` commands (§3.5.4, §4.5) and by the conditional
+Inventory transition for `expiry` vs `allocate` (§3.4.4). Arrival
+time or wall-clock order alone does not decide a pair; where the
+outcome depends on which transition commits first, both branches
+are stated and the tie-break is the commit order named in the row.
+No row invents a fixed priority the specification does not give.
+
+| Pair | Winner | Resulting Booking state | Losing transition outcome | Governing rule |
+|---|---|---|---|---|
+| `pay` vs `cancel` | First durable intent committed, serialized by aggregate version (optimistic locking / conditional transitions) | `cancel` first → `CANCEL_REQUESTED` (then `CANCELLED` after a trustworthy result / compensation); `pay` first → `PAYMENT_PENDING`, and `cancel` is then applied by the stage rules of §3.5.4 | `pay` losing → rejected: no `PAY_REQUESTED`, no second payment. `cancel` losing (after `pay` committed) → not rejected outright: before authorize → `CANCEL_REQUESTED`; after capture sent or `CAPTURE_UNKNOWN` → `CANCEL_REQUESTED` with the resource kept `ALLOCATED`; after `CONFIRMED` → `START_REFUND` | §3.5.4, §4.5 |
+| `pay` vs `expiry` | First committed transition: `pay` acceptance from `HELD` with minimum TTL, or the conditional Inventory release commit. The timestamp alone decides nothing | `pay` first → `PAYMENT_PENDING` (expiry is no longer a direct transition; the `HELD → ALLOCATED` vs release race then decides, §3.4.4); release first → `EXPIRED` (terminal) | `pay` losing → rejected, no hold and no payment; a later successful authorize is voided (`VOID`), never re-held. `expiry` losing → deferred/superseded by the accepted `pay`; if authorize then becomes `UNKNOWN`, expiry still applies after a confirmed release (`EXPIRED`, `VOID` intent preserved, §4.4.1) | §3.4.4, §3.5.3, §4.4.1 |
+| `pay` vs `confirm` | `confirm` — it is downstream of `pay`, not a competitor: `pay` must be accepted first, and `confirm` wins as the outcome only after confirmed capture, Inventory `SOLD`, and issuance for every order unit | `CONFIRMED` (conditions met); a duplicate or late `pay` does not change the state | Repeated `pay` → idempotent no-op, no second payment (§3.5.3). `confirm` without `pay` / confirmed capture → not taken; the booking stays in its current state (e.g. `PAYMENT_PENDING` / `REQUIRES_ACTION`) | §3.5.3, §5.5 |
+| `cancel` vs `confirm` | A recorded cancel intent beats `confirm`; a committed `CONFIRMED` beats `cancel` only as a direct transition (cancel is rerouted to refund). Tie-break: the `CONFIRMED` transition is conditional on no cancel intent being recorded | Cancel intent first → `CANCEL_REQUESTED` (never `CONFIRMED`); on a trustworthy capture success, `ALLOCATED → SOLD` is fixed first, then refund (§4.5); while issuance is in progress, the issuance result is resolved first, then refund/void and ticket cancellation (§3.5.4). `CONFIRMED` first → `CONFIRMED`, then `CANCEL_REQUESTED` via `START_REFUND`, and `CANCELLED` only after a successful refund (§3.5.4, §4.5) | `confirm` losing → not entered; capture and issuance are not rolled back, the refund/compensation path applies instead. `cancel` losing → no direct transition; `START_REFUND` path (`CONFIRMED → CANCEL_REQUESTED → CANCELLED`) | §3.5.4, §4.5 |
+| `cancel` vs `expiry` | First committed transition out of `HELD`: cancel intent / cancel release, or the conditional expiry release commit. The specification gives no fixed priority independent of commit order | `cancel` first → `CANCEL_REQUESTED` (release by cancel, then `CANCELLED` / compensation per the trustworthy result); expiry release first → `EXPIRED` (terminal) | `cancel` losing → rejected; terminal `EXPIRED` does not regress (§5.1). `expiry` losing → the release that commits is cancel's release, not expiry's. During an unknown authorize, `cancel` does not release on assumption; expiry after a confirmed release → `EXPIRED` with the `VOID` intent preserved (§4.4.1) | §3.4.4, §3.5.4, §4.4.1, §5.1 |
+| `confirm` vs `expiry` | First committed conditional Inventory transition — `HELD → ALLOCATED` vs release — and `confirm` additionally requires capture, `SOLD`, and issuance. The expiry/allocate race is won by exactly one transition | `allocate` + capture + `SOLD` + issuance first → `CONFIRMED`; expiry is then impossible (resource `SOLD`; only the refund path applies). Release first → `EXPIRED` (terminal), late authorize voided, hold never recreated | `confirm` losing → not entered; `VOID` intent preserved for a late successful authorize (§3.5.3). `expiry` losing → no `EXPIRED` from `CONFIRMED` (only `CANCEL_REQUESTED` via refund). In `REQUIRES_ACTION`: deadline without a confirmed result → `EXPIRED` after a confirmed release; a resolved challenge with the hold still valid → `PAYMENT_PENDING`, so `confirm` remains possible | §3.4.4, §3.5.3, §4.4.1, §5.5 |
 
 ## Status table
 
@@ -279,15 +324,21 @@ The exact command and observed result are recorded in
 The transition table above records every diagram edge, but it does
 not fix the following guards. They stay explicitly open in the
 table (marked `OPEN — OQ-11/OQ-12, ADR-010`) and are deferred to
-the canonical transition table in ADR-010 (block 4.8) and the
-concurrent-transition table (task 1.4-03):
+the canonical transition table in ADR-010 (block 4.8):
 
 - The exact guard for `HOLD_PENDING → FAILED` (which definitive
   hold/fraud refusals end the booking versus retry/reconcile).
 - Whether a completed compensation ends in `CANCELLED` or
   `FAILED`, and under which conditions.
-- The precise precedence when `pay`, `cancel`, expiry, and
-  confirmation race (the winner per pair is 1.4-03's subject).
+
+The precedence when `pay`, `cancel`, expiry, and confirmation race
+is addressed by the [Concurrent-transition table](#concurrent-transition-table)
+(task 1.4-03): every pair names its winner by first committed
+durable/conditional transition, with no fixed priority invented
+where the specification gives none. That table is a block-1.4
+working artifact; the canonical decision remains ADR-010 and
+`docs/architecture/risks.md` OQ-13 stays `Open` until ADR-010 is
+accepted.
 
 No edge in the diagram depends on an ADR that does not yet exist;
 the diagram shows only transitions supported by the §3.4.4 / §3.5 /
@@ -362,7 +413,37 @@ Transition-table verification (task 1.4-02, run in the
 
    Observed: `OK: all relative Markdown links resolve`, exit `0`.
 
+Concurrent-transition-table verification (task 1.4-03, run in the
+`wt/1.4-03` worktree):
+
+6. Concurrent-table coverage (scratch script, not committed):
+   parse the `## Concurrent-transition table` rows and assert
+   exactly 6 rows covering all 6 unordered pairs among `pay`,
+   `cancel`, `expiry`, and `confirm`, each with a named winner
+   (no `OPEN` placeholder) and a resulting Booking state:
+
+   ```bash
+   python3 <scratch>/verify_concurrent.py docs/diagrams/booking-state.md
+   ```
+
+   Observed: `concurrent rows: 6`, one `OK` line per pair
+   (`pay`/`cancel`, `pay`/`expiry`, `pay`/`confirm`,
+   `cancel`/`confirm`, `cancel`/`expiry`, `confirm`/`expiry`),
+   `pairs covered: all 6 unordered pairs`,
+   `RESULT: PASS - exactly 6 rows, all pairs, named winner +
+   resulting state each`, exit `0`.
+
+7. Markdown link check (re-run after adding the concurrent table):
+
+   ```bash
+   python3 tools/check_markdown_links.py
+   ```
+
+   Observed: `OK: all relative Markdown links resolve`, exit `0`.
+
 No other tests were run: there is no Booking state-machine code in
-this task (diagram and transition table only, block 1.4), so
-unit/integration/ArchUnit suites are not applicable and none is
-claimed as passed.
+this task (diagram, transition table, and concurrent-transition
+table only, block 1.4), so unit/integration/ArchUnit suites are
+not applicable and none is claimed as passed. The 1.4-01/1.4-02
+reachability checks were not re-run: neither the diagram nor the
+29-row transition table was modified.
