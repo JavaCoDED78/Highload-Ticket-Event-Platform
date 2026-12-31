@@ -76,11 +76,14 @@ declares exactly 7 participants, in order: `Client`, `API`,
 and covers steps 1–7. Phase 2 — "Payment, allocation, sale and
 issuance" — declares exactly 8 internal participants, in order:
 `Workflow`, `Dispatcher`, `Booking`, `Payment`, `PSP`, `Relay`,
-`Inventory`, `Ticketing`, and covers steps 8–16. `Client` and
-`API` appear in Phase 2 only as the pay entry and final poll
-messages; their lifelines are created by those messages, not
-declared. The union of the two declared participant sets is the
-original 11 participants. `FraudCheck` is the Booking-module
+`Inventory`, `Ticketing`, and renders exactly 8 lifelines: no
+`Client` or `API` message appears in Phase 2, so no lifeline is
+auto-created for them. Its pay entry (step 8) and final poll
+(step 16) are preserved as `Note` text over `Booking` instead;
+the first Phase 2 arrow after the entry note is the
+`PAY_REQUESTED` Signal. The union of the two declared
+participant sets is the original 11 participants. `FraudCheck` is
+the Booking-module
 Fraud Rule Engine (§3.8, §2.5), not an external service. Every
 message that carries an operation ID carries that ID in its text.
 Each local transaction is marked with a `Note` and an
@@ -149,13 +152,9 @@ sequenceDiagram
     participant Inventory
     participant Ticketing
 
-    Client->>API: POST /bookings/{id}/pay (bookingId, Idempotency-Key)
-    API->>Booking: record pay intent (bookingId, Idempotency-Key)
     activate Booking
-    Note over Booking: Commit boundary (b) - ONE local transaction - pay intent + PAY_REQUESTED in workflow_command_outbox (command_id), status PAYMENT_PENDING
-    Booking-->>API: 202 (bookingId, command_id for PAY_REQUESTED, status PAYMENT_PENDING)
+    Note over Booking: Commit boundary (b) - ONE local transaction - Client calls POST /bookings/{id}/pay (bookingId, Idempotency-Key), Booking commits pay intent + PAY_REQUESTED in workflow_command_outbox (command_id), status PAYMENT_PENDING (paymentId, reservationId)
     deactivate Booking
-    API-->>Client: 202 (bookingId, status PAYMENT_PENDING)
 
     Note over Dispatcher: Reads PAY_REQUESTED (command_id, bookingId) from workflow_command_outbox
     Dispatcher->>Workflow: Signal PAY_REQUESTED (command_id, bookingId)
@@ -212,8 +211,7 @@ sequenceDiagram
 
     Workflow->>Booking: CONFIRMED (bookingId, reservationId, paymentId, ticketIssuanceId) - only after SOLD and issuance of all units
     Note over Booking: Non-critical Outbox notifications and analytics are fire-and-forget, their failure does not roll back the purchase
-    Client->>API: GET /bookings/{id} (bookingId)
-    API-->>Client: 200 CONFIRMED (bookingId)
+    Note over Booking: Final poll GET /bookings/{id} returns 200 CONFIRMED (bookingId) - boundary (f) / terminal state, after SOLD and issuance of all units
 ```
 
 ## Message order
@@ -324,15 +322,16 @@ results are recorded below.
 
    Observed: `mermaid blocks: 2`, `block 1: HTTP 200,
    bytes=35367, has <svg: True, missing_participants=[]`,
-   `block 2: HTTP 200, bytes=51406, has <svg: True,
+   `block 2: HTTP 200, bytes=47003, has <svg: True,
    missing_participants=[]`, `missing_ids=[]`, `RESULT: PASS -
-   all mermaid blocks rendered via Kroki`, exit `0`. Phase 1 SVG
-   contains its 7 declared participants, Phase 2 SVG its 8
-   declared participants; all operation IDs (`bookingId`,
-   `reservationId`, `paymentId`, `paymentOperationId`,
-   `authorize-1`, `capture-1`, `ticketIssuanceId`, `command_id`,
-   `eventId=authorize-result-1`, `eventId=capture-result-1`,
-   `command_id=payment-result-auth-1`,
+   all mermaid blocks rendered via Kroki`, exit `0`. Phase 1
+   SVG contains its 7 declared participants, Phase 2 SVG its 8
+   declared participants; Phase 2 renders exactly 8 lifelines
+   (no `Client`/`API` lifeline is auto-created). All operation
+   IDs (`bookingId`, `reservationId`, `paymentId`,
+   `paymentOperationId`, `authorize-1`, `capture-1`,
+   `ticketIssuanceId`, `command_id`, `eventId=authorize-result-1`,
+   `eventId=capture-result-1`, `command_id=payment-result-auth-1`,
    `command_id=payment-result-cap-1`) are present across the two
    SVGs.
 
@@ -346,16 +345,22 @@ results are recorded below.
    'Dispatcher', 'Workflow', 'FraudCheck', 'Inventory']`,
    `phase2 participants: ['Workflow', 'Dispatcher', 'Booking',
    'Payment', 'PSP', 'Relay', 'Inventory', 'Ticketing']`,
-   `union (11): ['Client', 'API', 'Booking', 'Dispatcher',
-   'Workflow', 'FraudCheck', 'Inventory', 'Payment', 'PSP',
-   'Relay', 'Ticketing']`, `edges phase1: 12, phase2: 26,
-   total: 38`, `forbidden edges: []`, `CONFIRMED idx: [23, 25],
-   sold idx: [20], issued idx: [22]`, `authorize ids:
-   ['authorize-1'], capture ids: ['capture-1']`, `all operation
-   IDs / key messages present OK`, `RESULT: PASS`, exit `0`.
-   Phase 2 declares exactly 8 internal participants; `Client`
-   and `API` appear in Phase 2 only through their pay-entry and
-   final-poll messages (lifelines created by those messages).
+   `phase1 used == declared set: True`, `phase2 used ==
+   declared set: True` (no auto-created lifelines),
+   `union (11): ['API', 'Booking', 'Client', 'Dispatcher',
+   'FraudCheck', 'Inventory', 'PSP', 'Payment', 'Relay',
+   'Ticketing', 'Workflow']`, `edges phase1: 12, phase2: 20,
+   total: 32`, `phase2 first arrow: ('Dispatcher', 'Workflow',
+   'Signal PAY_REQUESTED (command_id, bookingId)')`,
+   `phase2 has Client/API endpoints: False`, `forbidden edges:
+   []`, `CONFIRMED idx: [19], sold idx: [16], issued idx: [18]`,
+   `missing key strings: []`, `RESULT: PASS`, exit `0`. Total
+   arrow messages are 32, not 38: the 6 `Client`/`API` Phase 2
+   messages (4 pay-entry + 2 final-poll) were removed from the
+   diagram and are accounted for by the two `Note` texts over
+   `Booking` (boundary (b) pay-intent entry and boundary (f) /
+   terminal-state exit); steps 8 and 16 remain in the
+   [Message order](#message-order) table.
 
 3. Markdown link check:
 
