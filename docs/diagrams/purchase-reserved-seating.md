@@ -66,20 +66,35 @@ implementation and architecture review.
 
 ## Diagram
 
-One `sequenceDiagram` with exactly 11 participants, in order:
-`Client`, `API`, `Booking`, `Dispatcher`, `Workflow`,
-`FraudCheck`, `Inventory`, `Payment`, `PSP`, `Relay`, `Ticketing`.
-`FraudCheck` is the Booking-module Fraud Rule Engine (§3.8, §2.5),
-not an external service. Every message that carries an operation
-ID carries that ID in its text. Each local transaction is marked
-with a `Note` and an `activate`/`deactivate` pair; the boundaries
-are expanded in the [Commit boundaries](#commit-boundaries) table.
-No message goes directly from `Payment` to `Booking` or from
-`Payment` to `Workflow` — Payment results return only through
-`Relay` → Booking inbox → `PAYMENT_RESULT` → `Dispatcher` (§2.5).
-Booking statuses shown: `HOLD_PENDING`, `HELD`, `PAYMENT_PENDING`,
-`CONFIRMED`. Inventory states shown: `AVAILABLE`, `HELD`,
-`ALLOCATED`, `SOLD`.
+Two `sequenceDiagram` blocks, split by phase for readability;
+together they contain every message of the single diagram they
+replace, in the same order, with the same operation IDs, guards,
+state transitions, `Note`/`activate` commit boundaries and
+boundaries (a)–(f). Phase 1 — "Creation, fraud and hold" —
+declares exactly 7 participants, in order: `Client`, `API`,
+`Booking`, `Dispatcher`, `Workflow`, `FraudCheck`, `Inventory`,
+and covers steps 1–7. Phase 2 — "Payment, allocation, sale and
+issuance" — declares exactly 8 internal participants, in order:
+`Workflow`, `Dispatcher`, `Booking`, `Payment`, `PSP`, `Relay`,
+`Inventory`, `Ticketing`, and covers steps 8–16. `Client` and
+`API` appear in Phase 2 only as the pay entry and final poll
+messages; their lifelines are created by those messages, not
+declared. The union of the two declared participant sets is the
+original 11 participants. `FraudCheck` is the Booking-module
+Fraud Rule Engine (§3.8, §2.5), not an external service. Every
+message that carries an operation ID carries that ID in its text.
+Each local transaction is marked with a `Note` and an
+`activate`/`deactivate` pair; the boundaries are expanded in the
+[Commit boundaries](#commit-boundaries) table. No message goes
+directly from `Payment` to `Booking` or from `Payment` to
+`Workflow` — Payment results return only through `Relay` →
+Booking inbox → `PAYMENT_RESULT` → `Dispatcher` (§2.5), and no
+Signal is sent directly from REST. Booking statuses shown:
+`HOLD_PENDING`, `HELD`, `PAYMENT_PENDING`, `CONFIRMED`.
+Inventory states shown: `AVAILABLE`, `HELD`, `ALLOCATED`,
+`SOLD`.
+
+### Phase 1 — Creation, fraud and hold (steps 1–7)
 
 ```mermaid
 sequenceDiagram
@@ -90,20 +105,17 @@ sequenceDiagram
     participant Workflow
     participant FraudCheck
     participant Inventory
-    participant Payment
-    participant PSP
-    participant Relay
-    participant Ticketing
+
 
     Client->>API: POST /bookings (event and seat selection, Idempotency-Key)
     API->>Booking: create booking (event and seat selection, Idempotency-Key)
     activate Booking
-    Note over Booking: Commit boundary (a) - ONE local transaction - HOLD_PENDING, bookingId, reservationId created BEFORE any Inventory call, request hash, START command in workflow_command_outbox with command_id
+    Note over Booking: Commit boundary (a) - ONE local transaction - HOLD_PENDING, bookingId, reservationId BEFORE any Inventory call, request hash, START in workflow_command_outbox (command_id)
     Booking-->>API: 202 (bookingId, reservationId, command_id for START, statusUrl)
     deactivate Booking
     API-->>Client: 202 (bookingId, statusUrl)
 
-    Note over Dispatcher: Reads START command (command_id, bookingId) from workflow_command_outbox
+    Note over Dispatcher: Reads START (command_id, bookingId) from workflow_command_outbox
     Dispatcher->>Workflow: start WorkflowId=bookingId with REJECT_DUPLICATE (command_id, bookingId)
     Note over Dispatcher: Marks dispatched only after Temporal confirms
 
@@ -120,31 +132,48 @@ sequenceDiagram
     Client->>API: GET /bookings/{id} (bookingId)
     API-->>Client: 200 HELD (bookingId)
 
+```
+
+Phase 1 ends with the poll showing `HELD`. Phase 2 continues from `POST /bookings/{id}/pay`.
+
+### Phase 2 — Payment, allocation, sale and issuance (steps 8–16)
+
+```mermaid
+sequenceDiagram
+    participant Workflow
+    participant Dispatcher
+    participant Booking
+    participant Payment
+    participant PSP
+    participant Relay
+    participant Inventory
+    participant Ticketing
+
     Client->>API: POST /bookings/{id}/pay (bookingId, Idempotency-Key)
     API->>Booking: record pay intent (bookingId, Idempotency-Key)
     activate Booking
-    Note over Booking: Commit boundary (b) - ONE local transaction - intent and PAY_REQUESTED in workflow_command_outbox with command_id, status PAYMENT_PENDING
+    Note over Booking: Commit boundary (b) - ONE local transaction - pay intent + PAY_REQUESTED in workflow_command_outbox (command_id), status PAYMENT_PENDING
     Booking-->>API: 202 (bookingId, command_id for PAY_REQUESTED, status PAYMENT_PENDING)
     deactivate Booking
     API-->>Client: 202 (bookingId, status PAYMENT_PENDING)
 
-    Note over Dispatcher: Reads PAY_REQUESTED command (command_id, bookingId) from workflow_command_outbox
+    Note over Dispatcher: Reads PAY_REQUESTED (command_id, bookingId) from workflow_command_outbox
     Dispatcher->>Workflow: Signal PAY_REQUESTED (command_id, bookingId)
-    Note over Workflow: Creates paymentId and paymentOperationId=authorize-1 for authorize (bookingId, paymentId, paymentOperationId=authorize-1)
+    Note over Workflow: Creates paymentId and paymentOperationId=authorize-1 (bookingId, paymentId, paymentOperationId=authorize-1)
 
     Workflow->>Payment: authorize (paymentOperationId=authorize-1, paymentId, bookingId, reservationId)
     Payment->>PSP: authorize call (paymentOperationId=authorize-1, paymentId, bookingId)
     PSP-->>Payment: signed webhook / status-inquiry result - authorize success (paymentOperationId=authorize-1, paymentId, bookingId)
     activate Payment
-    Note over Payment: Commit boundary (c) - ONE local transaction - operation result and payment.outbox_events entry with eventId=authorize-result-1
+    Note over Payment: Commit boundary (c) - ONE local transaction - authorize result + payment.outbox_events entry (eventId=authorize-result-1)
     deactivate Payment
 
     Relay->>Payment: poll payment.outbox_events (eventId=authorize-result-1, paymentOperationId=authorize-1)
     Relay->>Booking: deliver payment result to Booking inbox (eventId=authorize-result-1, paymentOperationId=authorize-1, paymentId, bookingId)
     activate Booking
-    Note over Booking: Commit boundary (d) - ONE local transaction - inbox dedupe by eventId and PAYMENT_RESULT command in workflow_command_outbox with command_id=payment-result-auth-1
+    Note over Booking: Commit boundary (d) - ONE local transaction - inbox dedupe by eventId + PAYMENT_RESULT in workflow_command_outbox (command_id=payment-result-auth-1)
     deactivate Booking
-    Note over Dispatcher: Reads PAYMENT_RESULT command (command_id=payment-result-auth-1, eventId=authorize-result-1, bookingId)
+    Note over Dispatcher: Reads PAYMENT_RESULT (command_id=payment-result-auth-1, eventId=authorize-result-1, bookingId)
     Dispatcher->>Workflow: Signal PAYMENT_RESULT (command_id=payment-result-auth-1, eventId=authorize-result-1, paymentOperationId=authorize-1, bookingId)
 
     Workflow->>Inventory: allocate (reservationId, bookingId, paymentOperationId=authorize-1) - guard authorize success and hold still valid
@@ -153,20 +182,20 @@ sequenceDiagram
     Inventory-->>Workflow: allocated (reservationId, bookingId)
     deactivate Inventory
 
-    Note over Workflow: Creates paymentOperationId=capture-1 for capture, distinct from authorize-1 (bookingId, paymentId, paymentOperationId=capture-1)
+    Note over Workflow: Creates paymentOperationId=capture-1, distinct from authorize-1 (bookingId, paymentId, paymentOperationId=capture-1)
     Workflow->>Payment: capture (paymentOperationId=capture-1, paymentId, bookingId, reservationId)
     Payment->>PSP: capture call (paymentOperationId=capture-1, paymentId, bookingId)
     PSP-->>Payment: signed webhook / status-inquiry result - capture success (paymentOperationId=capture-1, paymentId, bookingId)
     activate Payment
-    Note over Payment: Commit boundary (c) - ONE local transaction - operation result and payment.outbox_events entry with eventId=capture-result-1
+    Note over Payment: Commit boundary (c) - ONE local transaction - capture result + payment.outbox_events entry (eventId=capture-result-1)
     deactivate Payment
 
     Relay->>Payment: poll payment.outbox_events (eventId=capture-result-1, paymentOperationId=capture-1)
     Relay->>Booking: deliver payment result to Booking inbox (eventId=capture-result-1, paymentOperationId=capture-1, paymentId, bookingId)
     activate Booking
-    Note over Booking: Commit boundary (d) - ONE local transaction - inbox dedupe by eventId and PAYMENT_RESULT command in workflow_command_outbox with command_id=payment-result-cap-1
+    Note over Booking: Commit boundary (d) - ONE local transaction - inbox dedupe by eventId + PAYMENT_RESULT in workflow_command_outbox (command_id=payment-result-cap-1)
     deactivate Booking
-    Note over Dispatcher: Reads PAYMENT_RESULT command (command_id=payment-result-cap-1, eventId=capture-result-1, bookingId)
+    Note over Dispatcher: Reads PAYMENT_RESULT (command_id=payment-result-cap-1, eventId=capture-result-1, bookingId)
     Dispatcher->>Workflow: Signal PAYMENT_RESULT (command_id=payment-result-cap-1, eventId=capture-result-1, paymentOperationId=capture-1, bookingId)
 
     Workflow->>Inventory: confirmSold (reservationId, bookingId, paymentId, paymentOperationId=capture-1) - only on capture success
@@ -192,24 +221,24 @@ sequenceDiagram
 One row per step of the diagram above, in order. Operation IDs
 shown in the step are the IDs labelled on that message.
 
-| # | From → To | Message | Operation IDs / state |
-|---|---|---|---|
-| 1 | Client → API | `POST /bookings` with event/seat selection and `Idempotency-Key` | No operation ID yet. |
-| 2 | API → Booking | Create booking | Commit boundary (a): `HOLD_PENDING`, `bookingId`, `reservationId` (before any Inventory call), request hash, `START` with `command_id`. |
-| 3 | Booking → API → Client | `202` with `bookingId` and `statusUrl` | Async; the client polls `GET /bookings/{id}`. |
-| 4 | Dispatcher → Workflow | Start with `WorkflowId = bookingId`, `REJECT_DUPLICATE` | `command_id` for `START`; dispatched is marked only after Temporal confirms. |
-| 5 | Workflow → FraudCheck → Workflow | Fraud check, then `ALLOW` | `bookingId`; happy path only. |
-| 6 | Workflow → Inventory → Workflow | `hold`, then held result | `reservationId`, `bookingId`, idempotency key; `AVAILABLE → HELD`, `hold_expires_at` set, offer snapshot. |
-| 7 | Workflow → Booking; Client → API | Record `HELD` + immutable price snapshot; poll shows `HELD` | `bookingId`, `reservationId`. |
-| 8 | Client → API → Booking → Client | `POST /bookings/{id}/pay`, then `202` | Commit boundary (b): intent + `PAY_REQUESTED` with `command_id`; status `PAYMENT_PENDING`. No Signal is sent directly from REST. |
-| 9 | Dispatcher → Workflow | Signal `PAY_REQUESTED` | `command_id`; Workflow creates `paymentId` and `paymentOperationId=authorize-1`. |
-| 10 | Workflow → Payment → PSP → Payment | `authorize`, then signed webhook / status-inquiry result | `paymentOperationId=authorize-1`, `paymentId`, `bookingId`. |
-| 11 | Relay → Booking → Dispatcher → Workflow | Poll `payment.outbox_events`, Booking inbox, Signal `PAYMENT_RESULT` | `eventId=authorize-result-1`, `command_id=payment-result-auth-1`. Only this §2.5 path returns the result. |
-| 12 | Workflow → Inventory → Workflow | `allocate`, then allocated | `reservationId`, `bookingId`; guard: authorize success and hold still valid; `HELD → ALLOCATED`. |
-| 13 | Workflow → Payment → PSP → Payment → Relay → Booking → Dispatcher → Workflow | `capture` with a new operation ID, then the same §2.5 return path | `paymentOperationId=capture-1` (distinct from `authorize-1`), `paymentId`, `eventId=capture-result-1`, `command_id=payment-result-cap-1`. |
-| 14 | Workflow → Inventory → Workflow | `confirmSold`, then sold | `reservationId`, `bookingId`, `paymentId`, `paymentOperationId=capture-1`; `ALLOCATED → SOLD` only on capture success. |
-| 15 | Workflow → Ticketing → Workflow | `issueTickets`, then issued | `ticketIssuanceId`, `bookingId`, seat identity `(eventId, seatId)`; one active ticket per seat, idempotent by `ticketIssuanceId`. |
-| 16 | Workflow → Booking; Client → API | `CONFIRMED`, then poll shows `CONFIRMED` | `bookingId`, `reservationId`, `paymentId`, `ticketIssuanceId`; only after `SOLD` and issuance of all units. Non-critical Outbox notifications/analytics are fire-and-forget. |
+| # | Phase | From → To | Message | Operation IDs / state |
+|---|---|---|---|---|
+| 1 | 1 | Client → API | `POST /bookings` with event/seat selection and `Idempotency-Key` | No operation ID yet. |
+| 2 | 1 | API → Booking | Create booking | Commit boundary (a): `HOLD_PENDING`, `bookingId`, `reservationId` (before any Inventory call), request hash, `START` with `command_id`. |
+| 3 | 1 | Booking → API → Client | `202` with `bookingId` and `statusUrl` | Async; the client polls `GET /bookings/{id}`. |
+| 4 | 1 | Dispatcher → Workflow | Start with `WorkflowId = bookingId`, `REJECT_DUPLICATE` | `command_id` for `START`; dispatched is marked only after Temporal confirms. |
+| 5 | 1 | Workflow → FraudCheck → Workflow | Fraud check, then `ALLOW` | `bookingId`; happy path only. |
+| 6 | 1 | Workflow → Inventory → Workflow | `hold`, then held result | `reservationId`, `bookingId`, idempotency key; `AVAILABLE → HELD`, `hold_expires_at` set, offer snapshot. |
+| 7 | 1 | Workflow → Booking; Client → API | Record `HELD` + immutable price snapshot; poll shows `HELD` | `bookingId`, `reservationId`. |
+| 8 | 2 | Client → API → Booking → Client | `POST /bookings/{id}/pay`, then `202` | Commit boundary (b): intent + `PAY_REQUESTED` with `command_id`; status `PAYMENT_PENDING`. No Signal is sent directly from REST. |
+| 9 | 2 | Dispatcher → Workflow | Signal `PAY_REQUESTED` | `command_id`; Workflow creates `paymentId` and `paymentOperationId=authorize-1`. |
+| 10 | 2 | Workflow → Payment → PSP → Payment | `authorize`, then signed webhook / status-inquiry result | `paymentOperationId=authorize-1`, `paymentId`, `bookingId`. |
+| 11 | 2 | Relay → Booking → Dispatcher → Workflow | Poll `payment.outbox_events`, Booking inbox, Signal `PAYMENT_RESULT` | `eventId=authorize-result-1`, `command_id=payment-result-auth-1`. Only this §2.5 path returns the result. |
+| 12 | 2 | Workflow → Inventory → Workflow | `allocate`, then allocated | `reservationId`, `bookingId`; guard: authorize success and hold still valid; `HELD → ALLOCATED`. |
+| 13 | 2 | Workflow → Payment → PSP → Payment → Relay → Booking → Dispatcher → Workflow | `capture` with a new operation ID, then the same §2.5 return path | `paymentOperationId=capture-1` (distinct from `authorize-1`), `paymentId`, `eventId=capture-result-1`, `command_id=payment-result-cap-1`. |
+| 14 | 2 | Workflow → Inventory → Workflow | `confirmSold`, then sold | `reservationId`, `bookingId`, `paymentId`, `paymentOperationId=capture-1`; `ALLOCATED → SOLD` only on capture success. |
+| 15 | 2 | Workflow → Ticketing → Workflow | `issueTickets`, then issued | `ticketIssuanceId`, `bookingId`, seat identity `(eventId, seatId)`; one active ticket per seat, idempotent by `ticketIssuanceId`. |
+| 16 | 2 | Workflow → Booking; Client → API | `CONFIRMED`, then poll shows `CONFIRMED` | `bookingId`, `reservationId`, `paymentId`, `ticketIssuanceId`; only after `SOLD` and issuance of all units. Non-critical Outbox notifications/analytics are fire-and-forget. |
 
 ## Commit boundaries
 
@@ -282,37 +311,51 @@ mapped for 1.5-01 in `tools/risks_task_map.json`.
 
 ## Verification
 
-Verification was run in the `wt/1.5-01` worktree; the exact
-commands and observed results are recorded below after the
-checks were executed.
+Verification was run in the `wt/1.5-01-readability` worktree on
+the split (two-phase) version; the exact commands and observed
+results are recorded below.
 
-1. Kroki render of every fenced `mermaid` block:
+1. Kroki render of every fenced `mermaid` block (now 2), POST to
+   `https://kroki.io/mermaid/svg` with a browser `User-Agent`:
 
    ```bash
    python3 <scratch>/kroki_render.py docs/diagrams/purchase-reserved-seating.md
    ```
 
-   Observed: `mermaid blocks: 1`, `block 1: HTTP 200,
-   bytes=60267, has <svg: True, missing_participants=[],
-   missing_ids=[]`, `RESULT: PASS - all mermaid blocks rendered
-   via Kroki`, exit `0`.
+   Observed: `mermaid blocks: 2`, `block 1: HTTP 200,
+   bytes=35367, has <svg: True, missing_participants=[]`,
+   `block 2: HTTP 200, bytes=51406, has <svg: True,
+   missing_participants=[]`, `missing_ids=[]`, `RESULT: PASS -
+   all mermaid blocks rendered via Kroki`, exit `0`. Phase 1 SVG
+   contains its 7 declared participants, Phase 2 SVG its 8
+   declared participants; all operation IDs (`bookingId`,
+   `reservationId`, `paymentId`, `paymentOperationId`,
+   `authorize-1`, `capture-1`, `ticketIssuanceId`, `command_id`,
+   `eventId=authorize-result-1`, `eventId=capture-result-1`,
+   `command_id=payment-result-auth-1`,
+   `command_id=payment-result-cap-1`) are present across the two
+   SVGs.
 
 2. Structural check (scratch script, not committed):
 
    ```bash
-   python3 <scratch>/verify_purchase_reserved_seating.py docs/diagrams/purchase-reserved-seating.md
+   python3 <scratch>/verify_purchase_split.py docs/diagrams/purchase-reserved-seating.md
    ```
 
-   Observed: `participants: ['Client', 'API', 'Booking',
-   'Dispatcher', 'Workflow', 'FraudCheck', 'Inventory',
-   'Payment', 'PSP', 'Relay', 'Ticketing']`, `edges: 38`, `no
-   Payment -> Booking / Payment -> Workflow edge OK`,
-   `authorize paymentOperationId values: ['authorize-1']`,
-   `capture paymentOperationId values: ['capture-1']`, `all
-   operation IDs present OK`, `external-effect messages
-   labelled OK`, `CONFIRMED edge idx: [35, 37] sold idx: [32]
-   issued idx: [34]`, `CONFIRMED only after SOLD + issuance
-   OK`, `RESULT: PASS`, exit `0`.
+   Observed: `phase1 participants: ['Client', 'API', 'Booking',
+   'Dispatcher', 'Workflow', 'FraudCheck', 'Inventory']`,
+   `phase2 participants: ['Workflow', 'Dispatcher', 'Booking',
+   'Payment', 'PSP', 'Relay', 'Inventory', 'Ticketing']`,
+   `union (11): ['Client', 'API', 'Booking', 'Dispatcher',
+   'Workflow', 'FraudCheck', 'Inventory', 'Payment', 'PSP',
+   'Relay', 'Ticketing']`, `edges phase1: 12, phase2: 26,
+   total: 38`, `forbidden edges: []`, `CONFIRMED idx: [23, 25],
+   sold idx: [20], issued idx: [22]`, `authorize ids:
+   ['authorize-1'], capture ids: ['capture-1']`, `all operation
+   IDs / key messages present OK`, `RESULT: PASS`, exit `0`.
+   Phase 2 declares exactly 8 internal participants; `Client`
+   and `API` appear in Phase 2 only through their pay-entry and
+   final-poll messages (lifelines created by those messages).
 
 3. Markdown link check:
 
@@ -320,11 +363,7 @@ checks were executed.
    python3 tools/check_markdown_links.py
    ```
 
-   Observed: `OK: all relative Markdown links resolve`,
-   exit `0`.
-
-All three checks were re-run after recording these results
-in this section and passed again with the same output.
+   Observed: `OK: all relative Markdown links resolve`, exit `0`.
 
 No other tests were run: there is no purchase-path code in this
 task (diagram only, block 1.5), so unit/integration/ArchUnit
