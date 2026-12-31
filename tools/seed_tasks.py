@@ -179,7 +179,7 @@ def card_body_block(block: dict, tasks: list[dict], branch: str) -> str:
 ## Source of truth
 - Plan: `docs/plan/sprints_v2_14.md`, sprint "{block['sprint']}", block {block['id']}
 - Block dependencies: {deps}
-- Root `AGENTS.md`, `docs/architecture/coding-rules.md` and your local `AGENTS.md` are mandatory reading.
+- Root `AGENTS.md`, `docs/architecture/coding-rules.md`, `docs/architecture/risks.md` and your local `AGENTS.md` are mandatory reading.
 
 ## Tasks in this block (execute top-down; block = one PR)
 {task_list}
@@ -205,6 +205,7 @@ When all tasks are done and verified:
    - Changed files (list) and concise diff summary.
    - Contract/schema/state changes (or "none").
    - Tests not run and why; assumptions, known issues, risks.
+   - Deferred decisions: any decision deferred from this task must be listed as an `OQ-<nn>` that exists in `docs/architecture/risks.md`, or explicitly stated as "none deferred" — never decide an Open OQ silently.
    - Suggested follow-up owner (if any).
 3. Do NOT run `hermes kanban complete` on this card — the Orchestrator verifies
    the actual diff and evidence, then accepts (done) or requests changes.
@@ -224,7 +225,7 @@ def card_body_task(task: dict, branch: str) -> str:
 ## Source of truth
 - Plan: `docs/plan/sprints_v2_14.md`, sprint "{task['sprint']}", block {task['block']} ({task['block_title']})
 - Block dependencies: {deps}
-- Root `AGENTS.md`, `docs/architecture/coding-rules.md` and your local `AGENTS.md` are mandatory reading.
+- Root `AGENTS.md`, `docs/architecture/coding-rules.md`, `docs/architecture/risks.md` and your local `AGENTS.md` are mandatory reading.
 
 ## Done when (from plan)
 {done or '(see task text)'}
@@ -249,6 +250,7 @@ When the work and verification are done:
    - Contract/schema/state changes (or "none").
    - Commands executed and observed results; tests not run and why.
    - Assumptions, known issues, risks.
+   - Deferred decisions: any decision deferred from this task must be listed as an `OQ-<nn>` that exists in `docs/architecture/risks.md`, or explicitly stated as "none deferred" — never decide an Open OQ silently.
    - Suggested follow-up owner (if any).
 3. Do NOT run `hermes kanban complete` on this card — the Orchestrator verifies
    the actual diff and evidence, then accepts (done) or requests changes.
@@ -295,6 +297,10 @@ def create_card(title: str, body: str, key: str, branch: str, assignee: str,
         "--json",
     ]
     res = run(cmd, dry_run)
+    if dry_run:
+        # Echo the body so a dry run is inspectable (e.g. grep for
+        # docs/architecture/risks.md) without creating a card.
+        print(body)
     body_file.unlink(missing_ok=True)
     if res.returncode != 0:
         print(f"ERROR creating '{title}': {res.stderr.strip()}", file=sys.stderr)

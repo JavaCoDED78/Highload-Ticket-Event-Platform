@@ -32,3 +32,5 @@ jobs:
         run: python tools/check_soul_sync_repo.py
       - name: Markdown relative links resolve
         run: python tools/check_markdown_links.py
+      - name: Risks register validation
+        run: python tools/validate_risks_register.py

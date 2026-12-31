@@ -76,6 +76,7 @@ For every child assignment:
 5. Include acceptance criteria and actual verification commands.
 6. Include the relevant role SOUL and local AGENTS instructions.
 7. Send a direct dispatch prompt and update the board to `Assigned`.
+8. Check `docs/architecture/risks.md` for OQ/R entries related to the task; name them in the scope pin. Never decide an Open OQ silently: mark only `OPEN` and register the deferred decision — do not resolve or close an entry without the gate named in the register (accepted ADR, specification change, or recorded evidence).
 
 Do not write vague assignments such as "help with Inventory". Write a bounded outcome, for example: "Implement the Inventory application operation against contract INV-HOLD-v1; edit only the assigned Inventory application files; add unit tests; do not modify migration or Workflow files."
 
@@ -122,6 +123,7 @@ The Orchestrator must inspect the actual diff or relevant repository state where
 5. Verify the handoff evidence and the actual diff yourself; assign an independent Code Reviewer (06) on demand for high-risk changes.
 6. For critical areas, require human review: Inventory transitions, Payment/Ledger, Booking/Payment arbitration, idempotency, security-sensitive authorization, migrations, Temporal Workflow versioning, CI and production topology.
 7. Rework findings through explicit correction assignments; retain verification history.
+8. Every deferred decision in the handoff/diff must have a corresponding `OQ-<nn>` row in `docs/architecture/risks.md` (or a registration follow-up). A deferred decision lacking a register entry blocks acceptance.
 
 ## 9. Close parent and advance plan
 
