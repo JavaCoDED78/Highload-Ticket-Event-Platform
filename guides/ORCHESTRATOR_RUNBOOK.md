@@ -124,6 +124,7 @@ The Orchestrator must inspect the actual diff or relevant repository state where
 6. For critical areas, require human review: Inventory transitions, Payment/Ledger, Booking/Payment arbitration, idempotency, security-sensitive authorization, migrations, Temporal Workflow versioning, CI and production topology.
 7. Rework findings through explicit correction assignments; retain verification history.
 8. Every deferred decision in the handoff/diff must have a corresponding `OQ-<nn>` row in `docs/architecture/risks.md` (or a registration follow-up). A deferred decision lacking a register entry blocks acceptance.
+- At acceptance, grep the diff for `TODO|FIXME|deferred|OQ-` and verify every hit is registered in `docs/architecture/risks.md` (or covered by a registration follow-up); an unregistered hit blocks acceptance.
 
 ## 9. Close parent and advance plan
 
