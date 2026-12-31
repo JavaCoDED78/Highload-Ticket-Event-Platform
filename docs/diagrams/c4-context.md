@@ -115,7 +115,7 @@ C4Context
   against Keycloak (OIDC/OAuth2, Authorization Code + PKCE). The
   platform validates the resulting access JWT against Keycloak's
   cached JWKS and checks scopes/roles, but Keycloak does not replace
-  resource-level authorization: for example, `ROLE_ORGANIZER` alone
+  resource-level authorization: for `ROLE_ORGANIZER` alone
   does not allow editing any event — Catalog additionally checks
   event ownership (§3.2). Relevant scopes: `booking:write`,
   `catalog:write`, `ticket:validate`, `admin:operations`.
