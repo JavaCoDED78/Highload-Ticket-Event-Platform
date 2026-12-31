@@ -51,6 +51,14 @@ Deferred in `docs/diagrams/booking-state.md` (Unresolved / deferred to ADR-010);
 | OQ-12 | Terminal state after completed compensation — `CANCELLED` vs `FAILED`, and under which conditions. | `docs/spec/v2_14.md` §3.5.4, §4.5, §5.1; `docs/diagrams/booking-state.md` (Unresolved) | `01-domain-system-architect` | Open | task 1.4-02; canonical ADR-010 (block 4.8, tasks 4.8-01/4.8-02) |
 | OQ-13 | Race precedence for `pay` / `cancel` / expiry / confirmation — winner per pair (e.g. pay vs cancel, cancel vs expiry, confirm vs cancel). | `docs/spec/v2_14.md` §3.5.4, §4.5; `docs/diagrams/booking-state.md` (Unresolved) | `03-workflow-engineer` | Open | task 1.4-03; canonical ADR-010 (block 4.8, task 4.8-01) |
 
+## Open questions — Inventory state machine (deferred from 1.4-04)
+
+Deferred in `docs/diagrams/inventory-reserved-seating.md` (Unresolved / deferred); not decided here.
+
+| ID | Question | Source | Owner | Status | Closing ADR / evidence |
+|---|---|---|---|---|---|
+| OQ-14 | Exact business rules gating the two administrative transitions `AVAILABLE → BLOCKED` and `BLOCKED → AVAILABLE` beyond "business rules met" (§3.4.3) — who may block/unblock, when (sales state, hold/allocated/sold presence), and any side effects. | `docs/spec/v2_14.md` §3.4.3; `docs/diagrams/inventory-reserved-seating.md` (Unresolved) | `01-domain-system-architect` | Open | TBD — admin-command design |
+
 ## Risks
 
 Risks derived from the non-negotiable invariants in root `AGENTS.md` /
