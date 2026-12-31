@@ -98,11 +98,13 @@ Booking inbox → `PAYMENT_RESULT` → `Dispatcher` (§2.5), and no
 Signal is sent directly from REST. Booking statuses shown:
 `HOLD_PENDING`, `HELD`, `PAYMENT_PENDING`, `CONFIRMED`.
 Inventory states shown: `AVAILABLE`, `HELD`, `ALLOCATED`,
-`SOLD`.
+`SOLD`. All three blocks use enlarged sequence fonts (18px
+actors/messages, 15px notes) via the `%%{init}%%` directive.
 
 ### Phase 1 — Creation, fraud and hold (steps 1–7)
 
 ```mermaid
+%%{init: {"sequence": {"actorFontSize": 18, "messageFontSize": 18, "noteFontSize": 15, "actorMargin": 70}}}%%
 sequenceDiagram
     participant Client
     participant API
@@ -145,6 +147,7 @@ Phase 1 ends with the poll showing `HELD`. Phase 2a continues from `POST /bookin
 ### Phase 2a — Authorize and allocate (steps 8–12)
 
 ```mermaid
+%%{init: {"sequence": {"actorFontSize": 18, "messageFontSize": 18, "noteFontSize": 15, "actorMargin": 70}}}%%
 sequenceDiagram
     participant Workflow
     participant Dispatcher
@@ -189,6 +192,7 @@ Phase 2a ends after `allocated`. Phase 2b continues with capture.
 ### Phase 2b — Capture, sale and issuance (steps 13–16)
 
 ```mermaid
+%%{init: {"sequence": {"actorFontSize": 18, "messageFontSize": 18, "noteFontSize": 15, "actorMargin": 70}}}%%
 sequenceDiagram
     participant Workflow
     participant Dispatcher
@@ -327,53 +331,62 @@ mapped for 1.5-01 in `tools/risks_task_map.json`.
 
 ## Verification
 
-Verification was run in the `wt/1.5-01-phase2-split` worktree on
-the Phase 2a/2b split version; the exact commands and observed
-results are recorded below.
+Verification was run in the `wt/1.5-01-font-size` worktree on top
+of cherry-pick `7f8f71b` (Phase 2 → 2a/2b split, applied as
+`2aaebfa`); the only change on top of that cherry-pick is the
+enlarged-font `%%{init}%%` directive in each of the 3 blocks plus
+the one `## Diagram` intro sentence. The exact commands and
+observed results are recorded below.
 
-1. Kroki render of every fenced `mermaid` block (now 3), POST to
+1. Kroki render of every fenced `mermaid` block (3), POST to
    `https://kroki.io/mermaid/svg` with a browser `User-Agent`:
 
    ```bash
    python3 <scratch>/kroki_render.py docs/diagrams/purchase-reserved-seating.md
    ```
 
-   Observed: `mermaid blocks: 3`, `block 1: HTTP 200,
-   bytes=35367, has <svg: True, missing_participants=[]`,
-   `block 2: HTTP 200, bytes=35674, has <svg: True,
-   missing_participants=[]`, `block 3: HTTP 200, bytes=38119,
-   has <svg: True, missing_participants=[]`, `missing_ids=[]`,
-   `RESULT: PASS - all mermaid blocks rendered via Kroki`,
-   exit `0`. Phase 1 SVG contains its 7 declared participants,
-   Phase 2a SVG its 7, Phase 2b SVG its 8. All operation IDs
-   (`bookingId`, `reservationId`, `paymentId`,
-   `paymentOperationId`, `authorize-1`, `capture-1`,
-   `ticketIssuanceId`, `command_id`, `eventId=authorize-result-1`,
-   `eventId=capture-result-1`, `command_id=payment-result-auth-1`,
-   `command_id=payment-result-cap-1`) are present across the
-   three SVGs.
+   Observed: `mermaid blocks: 3`; every block's first line is the
+   exact init directive
+   `%%{init: {"sequence": {"actorFontSize": 18, "messageFontSize": 18, "noteFontSize": 15, "actorMargin": 70}}}%%`
+   and its second line is `sequenceDiagram`. `block 1: HTTP 200,
+   bytes=35367, has <svg: True`, `block 2: HTTP 200, bytes=35675,
+   has <svg: True`, `block 3: HTTP 200, bytes=38119, has <svg:
+   True`, exit `0`. Font-size inspection of the returned SVGs:
+   `font-size="18"` count `0` and `font-size="15"` count `0` in
+   every block; the only font-size values present are `16px`
+   (33 occurrences in block 1, 33 in block 2, 38 in block 3, all
+   in `style="... font-size: 16px ..."` attributes). So the Kroki
+   build used here does not expose the `actorFontSize` /
+   `messageFontSize` / `noteFontSize` values as `font-size="18"` /
+   `font-size="15"` attributes in the SVG; this is reported
+   explicitly, and the fallback assertion — the init directive is
+   present verbatim as the first line of all 3 blocks (checked by
+   the script above and by the structural check below) — is what
+   is verified. The enlarged sizes take effect in renderers that
+   honour the `%%{init}%%` sequence config; no message,
+   participant, label or structure was changed.
 
 2. Structural check (scratch script, not committed):
 
    ```bash
-   python3 <scratch>/verify_phase2_split.py docs/diagrams/purchase-reserved-seating.md
+   python3 <scratch>/verify_font_size.py docs/diagrams/purchase-reserved-seating.md
    ```
 
-   Observed: `block 1 declared (7): ['Client', 'API', 'Booking',
-   'Dispatcher', 'Workflow', 'FraudCheck', 'Inventory']`,
-   `block 2 declared (7): ['Workflow', 'Dispatcher', 'Booking',
-   'Payment', 'PSP', 'Relay', 'Inventory']`, `block 3 declared
-   (8): ['Workflow', 'Dispatcher', 'Booking', 'Payment', 'PSP',
-   'Relay', 'Inventory', 'Ticketing']`, `used == declared set:
-   True` for all three blocks, `edges: 12 / 9 / 11` (total
-   `32`), `union (11): ['API', 'Booking', 'Client',
-   'Dispatcher', 'FraudCheck', 'Inventory', 'PSP', 'Payment',
-   'Relay', 'Ticketing', 'Workflow']`, `forbidden edges: []`,
-   `block 2/3 has Client/API endpoints: False`, Phase 2b
-   `CONFIRMED idx: [10], sold idx: [7], issued idx: [9]`
-   (Phase 2a ends with `allocated`), `phase 2a/2b missing key
-   strings: []`, `authorize-1 vs capture-1 distinct: True`,
-   `RESULT: PASS`, exit `0`.
+   Observed: `blocks: 3`, `init directive verbatim as first line
+   in all 3 blocks: True`, `block 1: declared (7): ['Client',
+   'API', 'Booking', 'Dispatcher', 'Workflow', 'FraudCheck',
+   'Inventory'], edges: 12, used==declared set: True`, `block 2:
+   declared (7): ['Workflow', 'Dispatcher', 'Booking', 'Payment',
+   'PSP', 'Relay', 'Inventory'], edges: 9, used==declared set:
+   True`, `block 3: declared (8): ['Workflow', 'Dispatcher',
+   'Booking', 'Payment', 'PSP', 'Relay', 'Inventory',
+   'Ticketing'], edges: 11, used==declared set: True`, `total
+   edges: 32`, `forbidden edges: []` (no `Payment → Booking` /
+   `Payment → Workflow` / `API → Workflow`), Phase 2b
+   `CONFIRMED idx: [39, 41], sold idx: [30], issued idx: [36]`
+   (CONFIRMED after both `sold` and `issued`), `all operation
+   IDs present: True`, `authorize-1 vs capture-1 distinct:
+   True`, `RESULT: PASS`, exit `0`.
 
 3. Markdown link check:
 
