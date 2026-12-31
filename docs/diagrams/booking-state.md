@@ -1,0 +1,278 @@
+# Booking State Diagram — Ticket & Event Platform
+
+> Status: design-phase artifact for sprint plan block **1.4**
+> (task **1.4-01**). This diagram is derived from the narrative of
+> Technical Specification v2.14. No Booking state machine has been
+> implemented yet; this file is not evidence of implementation, and
+> it is **not** the canonical transition table. The canonical table
+> is a future artifact: ADR-010 (sprint plan block 4.8), to be
+> detailed by task 1.4-02. Where the narrative below leaves a guard
+> or a terminal choice open, that is recorded explicitly in
+> [Unresolved / deferred to ADR-010](#unresolved--deferred-to-adr-010)
+> instead of being invented here.
+
+## Purpose
+
+Show the 11 public Booking statuses from specification §5.1 and the
+transitions between them, so that every status is reachable from the
+initial state and the domain state machine is unambiguous for
+implementation. Workflow-internal steps are deliberately **not**
+Booking states (see [Non-states](#non-states-workflow-internal-steps)).
+
+## Sources
+
+- `docs/plan/sprints_v2_14.md` — block 1.4 (depends on block 1.2),
+  task 1.4-01: diagram with all 11 statuses, all reachable.
+- [docs/spec/v2_14.md](../spec/v2_14.md) — §3.4.4 (hold TTL, expiry
+  only after a confirmed Inventory release), §3.5.1 (durable
+  creation, `reservationId` saved before Inventory,
+  `workflow_command_outbox`), §3.5.2 (purchase API), §3.5.3
+  (payment, `REQUIRES_ACTION` / 3-D Secure deadline), §3.5.4
+  (cancel arbitration, `CONFIRMED → CANCEL_REQUESTED → CANCELLED`
+  only after a successful refund), §3.12 (reconciliation),
+  §3.13 (unknown-result thresholds), §4.2–§4.5 (purchase,
+  unknown authorize/capture, cancellation and refund), §5.1
+  (the 11 public statuses; terminal statuses do not regress on
+  duplicate commands/webhooks), §5.2 (Payment `UNKNOWN` /
+  `RECONCILIATION_REQUIRED`), §5.5 (invariants).
+- `docs/architecture/coding-rules.md` — §1–§2 (no overselling,
+  `CONFIRMED` only after confirmed capture + Inventory `SOLD` +
+  issuance, unknown outcome is not failure, no release on
+  assumption).
+- `docs/architecture/glossary.md` — Booking, Unknown outcome,
+  Compensation unit, Reconciliation case.
+
+## Diagram
+
+One `stateDiagram-v2` with exactly the 11 public statuses. Terminal
+states are labelled `(terminal)` in the diagram and have no outgoing
+transitions. `CONFIRMED` is **not** terminal: it can move to
+`CANCEL_REQUESTED` for a post-confirmation refund (§3.5.4, §4.5).
+
+```mermaid
+stateDiagram-v2
+    state "HOLD_PENDING" as HOLD_PENDING
+    state "HELD" as HELD
+    state "PAYMENT_PENDING" as PAYMENT_PENDING
+    state "REQUIRES_ACTION" as REQUIRES_ACTION
+    state "CONFIRMED" as CONFIRMED
+    state "CANCEL_REQUESTED" as CANCEL_REQUESTED
+    state "CANCELLED (terminal)" as CANCELLED
+    state "EXPIRED (terminal)" as EXPIRED
+    state "FAILED (terminal)" as FAILED
+    state "COMPENSATION_PENDING" as COMPENSATION_PENDING
+    state "RECONCILIATION_REQUIRED" as RECONCILIATION_REQUIRED
+
+    [*] --> HOLD_PENDING : POST /bookings durable create + START
+
+    HOLD_PENDING --> HELD : Inventory hold confirmed
+    HOLD_PENDING --> CANCELLED : RESERVATION_CANCELLED release won before hold
+    HOLD_PENDING --> CANCEL_REQUESTED : cancel command accepted
+    HOLD_PENDING --> FAILED : definitive hold or fraud refusal
+    HOLD_PENDING --> RECONCILIATION_REQUIRED : unknown Inventory hold result
+
+    HELD --> PAYMENT_PENDING : pay PAY_REQUESTED with TTL minimum met
+    HELD --> CANCEL_REQUESTED : cancel before authorize
+    HELD --> EXPIRED : hold expiry with confirmed Inventory release
+
+    PAYMENT_PENDING --> REQUIRES_ACTION : PSP requires 3-D Secure
+    PAYMENT_PENDING --> CONFIRMED : confirmed capture + SOLD + issuance complete
+    PAYMENT_PENDING --> CANCEL_REQUESTED : cancel after capture sent or CAPTURE_UNKNOWN
+    PAYMENT_PENDING --> FAILED : trustworthy authorize or capture decline
+    PAYMENT_PENDING --> RECONCILIATION_REQUIRED : authorize or capture UNKNOWN
+    PAYMENT_PENDING --> COMPENSATION_PENDING : trustworthy capture failure needs compensation
+
+    REQUIRES_ACTION --> PAYMENT_PENDING : challenge resolved by verified webhook or status inquiry
+    REQUIRES_ACTION --> EXPIRED : action deadline with confirmed Inventory release
+    REQUIRES_ACTION --> CANCEL_REQUESTED : cancel while awaiting action
+    REQUIRES_ACTION --> RECONCILIATION_REQUIRED : no trustworthy result after deadline
+
+    CONFIRMED --> CANCEL_REQUESTED : cancel after CONFIRMED via START_REFUND
+
+    CANCEL_REQUESTED --> CANCELLED : cancellation completed after trustworthy result
+    CANCEL_REQUESTED --> COMPENSATION_PENDING : void refund or release compensation in progress
+    CANCEL_REQUESTED --> RECONCILIATION_REQUIRED : capture void or refund UNKNOWN
+
+    COMPENSATION_PENDING --> CANCELLED : compensation completed
+    COMPENSATION_PENDING --> FAILED : compensation completed with trustworthy failure
+    COMPENSATION_PENDING --> RECONCILIATION_REQUIRED : void or refund UNKNOWN
+
+    RECONCILIATION_REQUIRED --> PAYMENT_PENDING : trustworthy result resumes payment
+    RECONCILIATION_REQUIRED --> EXPIRED : hold expiry with confirmed Inventory release
+    RECONCILIATION_REQUIRED --> CANCEL_REQUESTED : cancellation decision on trustworthy result
+    RECONCILIATION_REQUIRED --> COMPENSATION_PENDING : trustworthy failure starts compensation
+```
+
+## Non-states: workflow-internal steps
+
+`FRAUD_CHECK_PENDING`, `CAPTURE_PENDING`, `TICKET_ISSUANCE_PENDING`
+and similar detailed steps are **not** public Booking statuses
+(§5.1). They live in workflow/status history and operation records.
+In particular, the internal authorize → Inventory `HELD → ALLOCATED`
+→ capture → Inventory `ALLOCATED → SOLD` → issuance sequence inside
+`PAYMENT_PENDING` (§3.5.3, §4.2) is collapsed into the single
+`PAYMENT_PENDING → CONFIRMED` edge; `CONFIRMED` is entered only
+after confirmed capture, Inventory `SOLD`, and successful issuance
+for every order unit (§3.5.3, §5.5).
+
+## Transition basis
+
+Transitions are drawn only from the spec narrative, grouped by
+source section:
+
+- **Creation and hold — §3.5.1, §3.5.2, §4.2.** `POST /bookings`
+  durably creates the Booking in `HOLD_PENDING`, saves the stable
+  `reservationId` before the first Inventory call, and records the
+  `START` command in `workflow_command_outbox`. Confirmed hold
+  gives `HELD`. A `RESERVATION_CANCELLED` result (release won
+  before hold) goes straight to `CANCELLED` with no `hold` retry.
+  `pay` is accepted only from `HELD` with the minimum remaining
+  TTL (§3.5.3), recorded as `PAY_REQUESTED`.
+- **Payment and 3-D Secure — §3.5.3, §3.6.2, §5.2.** PSP
+  3-D Secure/SCA moves `PAYMENT_PENDING → REQUIRES_ACTION`. Only a
+  verified webhook or server-to-server status inquiry — never a
+  browser return — proves the result. The `REQUIRES_ACTION`
+  deadline is the earlier of the challenge deadline and
+  `hold_expires_at`; on deadline without a confirmed result the
+  hold is released by Inventory and, after confirmed release,
+  Booking moves to `EXPIRED`, with the `VOID` intent preserved for
+  a late successful authorize.
+- **Cancel arbitration — §3.5.4, §4.5.** Cancel before authorize
+  releases the hold through Inventory. During an unknown authorize
+  cancel does not release on assumption; a late successful
+  authorize receives `VOID`. After capture is sent or
+  `CAPTURE_UNKNOWN`, cancel becomes `CANCEL_REQUESTED` and the
+  resource stays `ALLOCATED`. After `CONFIRMED`, cancel goes
+  through `RefundWorkflow` (`START_REFUND`) as
+  `CONFIRMED → CANCEL_REQUESTED → CANCELLED`; `CANCELLED` is
+  entered only after a successful refund. There is no separate
+  Booking refund status — refund facts live in Payment and
+  Ticketing.
+- **Expiry — §3.4.4, §3.5.1.** `EXPIRED` is entered only after a
+  confirmed Inventory release; the passage of `hold_expires_at`
+  alone changes nothing. A release with a `reservationId` makes a
+  new hold with the same ID impossible, and a late successful
+  authorize after release is voided, never re-held.
+- **Unknown outcomes — §3.5, §4.4, §5.2, §3.12, §3.13.** A
+  timeout, reset, crash, or lost response after an operation may
+  have been sent is `UNKNOWN`, not failure. Unknown authorize or
+  capture moves Booking to `RECONCILIATION_REQUIRED`; Inventory
+  stays `ALLOCATED` for an unknown capture and is never released
+  on assumption. Reconciliation resolves only on a trustworthy
+  result, then the booking resumes, expires, cancels, or starts
+  compensation.
+- **Compensation — §3.5.4, §4.4.2, §4.5, §3.13.** A trustworthy
+  failure (e.g. a confirmed capture refusal) starts compensation —
+  void/release, and for confirmed orders ticket cancellation
+  before refund — shown as `COMPENSATION_PENDING`. Compensation
+  itself may become `UNKNOWN` (`void`/`refund`), which routes back
+  to `RECONCILIATION_REQUIRED`.
+- **Terminal non-regression — §5.1.** `CANCELLED`, `EXPIRED`, and
+  `FAILED` have no outgoing transitions: duplicate commands and
+  webhooks do not regress a terminal status.
+
+## Status table
+
+| State | Entry trigger | Terminal? |
+|---|---|---|
+| `HOLD_PENDING` | Durable `POST /bookings` creation with `reservationId` and `START` command saved (§3.5.1) | No |
+| `HELD` | Inventory hold confirmed and price snapshot fixed (§3.5.1) | No |
+| `PAYMENT_PENDING` | `pay` / `PAY_REQUESTED` accepted from `HELD` with minimum TTL (§3.5.3), or payment resumed after `REQUIRES_ACTION` / reconciliation | No |
+| `REQUIRES_ACTION` | PSP requires 3-D Secure/SCA (§3.5.3, §3.6.2) | No |
+| `CONFIRMED` | Confirmed capture + Inventory `SOLD` + issuance for every order unit (§3.5.3, §5.5) | No — cancel leads to `CANCEL_REQUESTED` (§3.5.4) |
+| `CANCEL_REQUESTED` | Cancel command accepted before `CONFIRMED`, after capture sent / `CAPTURE_UNKNOWN`, or after `CONFIRMED` via `START_REFUND` (§3.5.4) | No |
+| `CANCELLED` | `RESERVATION_CANCELLED` (release before hold), completed cancellation, or completed compensation (§3.5.1, §3.5.4) | **Yes** |
+| `EXPIRED` | Hold expiry / `REQUIRES_ACTION` deadline with confirmed Inventory release (§3.4.4, §3.5.3) | **Yes** |
+| `FAILED` | Trustworthy decline / definitive refusal, or completed compensation with a trustworthy failure | **Yes** |
+| `COMPENSATION_PENDING` | Trustworthy failure or cancellation decision starts void/release/refund compensation (§3.5.4, §4.4.2) | No |
+| `RECONCILIATION_REQUIRED` | Unknown authorize/capture/hold/void/refund result needing trustworthy resolution (§3.5, §4.4, §3.12) | No |
+
+## Reachability verification
+
+Reachability was verified programmatically over the parsed
+`stateDiagram-v2` edges (breadth-first search from the initial
+`[*] → HOLD_PENDING` edge), not by eye. The check asserted:
+
+- exactly 11 distinct public states are declared and used;
+- all 11 states are reachable from the initial state;
+- `CANCELLED`, `EXPIRED`, and `FAILED` have no outgoing
+  transitions;
+- `CONFIRMED` is reachable and has exactly one outgoing edge
+  (to `CANCEL_REQUESTED`);
+- the workflow-internal steps `FRAUD_CHECK_PENDING`,
+  `CAPTURE_PENDING`, and `TICKET_ISSUANCE_PENDING` do not appear
+  as states or edges.
+
+The exact command and observed result are recorded in
+[Verification](#verification).
+
+## Invariants preserved
+
+- `CONFIRMED` only after confirmed capture, Inventory `SOLD`, and
+  successful issuance for every order unit (§5.5).
+- `reservationId` is saved before the first Inventory call and
+  reused on every retry; a release wins over a late hold and no
+  hold is recreated from `CANCELLED` (§3.5.1, §5.5).
+- A late successful authorize after expiry/cancellation is voided
+  (`VOID`); the expired hold is not recreated (§3.4.4, §3.5.3).
+- Unknown outcomes are not failures; no release is made on
+  assumption while capture is unknown (§3.5, §4.4, §5.5).
+- Terminal statuses do not regress on duplicate commands or
+  webhooks (§5.1).
+
+## Unresolved / deferred to ADR-010
+
+This diagram does not fix every guard. The following are
+deliberately left to the canonical transition table in ADR-010
+(task 1.4-02) and the concurrent-transition table (task 1.4-03):
+
+- The exact guard for `HOLD_PENDING → FAILED` (which definitive
+  hold/fraud refusals end the booking versus retry/reconcile).
+- Whether a completed compensation ends in `CANCELLED` or
+  `FAILED`, and under which conditions.
+- The precise precedence when `pay`, `cancel`, expiry, and
+  confirmation race (the winner per pair is 1.4-03's subject).
+
+No edge in the diagram depends on an ADR that does not yet exist;
+the diagram shows only transitions supported by the §3.4.4 / §3.5 /
+§4.4–§4.5 / §5.1 narrative above.
+
+## Verification
+
+Verification was run in the `wt/1.4-01` worktree:
+
+1. Graph parse + BFS reachability (scratch script, not committed):
+
+   ```bash
+   python3 <scratch>/verify_booking_state.py docs/diagrams/booking-state.md
+   ```
+
+   Observed: `declared: [... 11 states ...]`, `edges (30)`,
+   `reachable: [... all 11 ...]`, `CANCELLED: no outgoing edges OK`,
+   `EXPIRED: no outgoing edges OK`, `FAILED: no outgoing edges OK`,
+   workflow-internal steps absent from the diagram,
+   `RESULT: PASS - exactly 11 states, all reachable, terminals have
+   no outgoing`, exit `0`.
+
+2. Kroki render (scratch script, not committed; POST with a browser
+   User-Agent to `https://kroki.io/mermaid/svg`):
+
+   ```bash
+   python3 <scratch>/kroki_render.py docs/diagrams/booking-state.md
+   ```
+
+   Observed: `mermaid blocks: 1`, `block 1: HTTP 200, bytes=57916,
+   has <svg: True`, `RESULT: PASS - all mermaid blocks rendered via
+   Kroki`, exit `0`.
+
+3. Markdown link check:
+
+   ```bash
+   python3 tools/check_markdown_links.py
+   ```
+
+   Observed: `OK: all relative Markdown links resolve`, exit `0`.
+
+No other tests were run: there is no Booking state-machine code in
+this task (diagram only, block 1.4), so unit/integration/ArchUnit
+suites are not applicable and none is claimed as passed.
