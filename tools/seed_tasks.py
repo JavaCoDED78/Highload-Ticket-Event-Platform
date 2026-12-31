@@ -39,8 +39,10 @@ TOOLS_DIR = Path(__file__).resolve().parent
 MANIFEST_PATH = TOOLS_DIR / "plan_manifest.json"
 PLAN_PATH = REPO_ROOT / "docs" / "plan" / "sprints_v2_14.md"
 TRANSLATIONS_PATH = TOOLS_DIR / "plan_en.json"
+RISKS_TASK_MAP_PATH = TOOLS_DIR / "risks_task_map.json"
 
 _translations: dict = {}
+_risks_task_map: dict | None = None
 
 
 def load_translations() -> dict:
@@ -49,6 +51,68 @@ def load_translations() -> dict:
     if not _translations and TRANSLATIONS_PATH.exists():
         _translations = json.loads(TRANSLATIONS_PATH.read_text(encoding="utf-8"))
     return _translations
+
+
+def load_risks_task_map() -> dict:
+    """Load the task -> register-entry map (tools/risks_task_map.json).
+
+    Returns the ``tasks`` mapping (task ID -> list of entry IDs). A
+    missing file returns ``{}``; malformed JSON prints a WARN to
+    stderr and returns ``{}``. The result is cached.
+    """
+    global _risks_task_map
+    if _risks_task_map is not None:
+        return _risks_task_map
+    if not RISKS_TASK_MAP_PATH.exists():
+        _risks_task_map = {}
+        return _risks_task_map
+    try:
+        data = json.loads(RISKS_TASK_MAP_PATH.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError) as exc:
+        print(f"WARN: could not load {RISKS_TASK_MAP_PATH}: {exc}; "
+              f"no register entries will be injected", file=sys.stderr)
+        _risks_task_map = {}
+        return _risks_task_map
+    tasks = data.get("tasks") if isinstance(data, dict) else None
+    if not isinstance(tasks, dict):
+        print(f"WARN: {RISKS_TASK_MAP_PATH} has no 'tasks' object; "
+              f"no register entries will be injected", file=sys.stderr)
+        _risks_task_map = {}
+        return _risks_task_map
+    _risks_task_map = tasks
+    return _risks_task_map
+
+
+def _entry_sort_key(entry_id: str) -> tuple[str, int, str]:
+    prefix, _, digits = entry_id.partition("-")
+    try:
+        number = int(digits)
+    except ValueError:
+        number = 0
+    return (prefix, number, entry_id)
+
+
+def related_entries_section(task_ids: list[str]) -> str:
+    """Return a ``## Related register entries`` section for ``task_ids``.
+
+    Aggregates the union over all given task IDs, deduplicated and
+    sorted by prefix then number. When nothing is mapped, the section
+    still states explicitly that no entries are mapped.
+    """
+    mapping = load_risks_task_map()
+    entries: set[str] = set()
+    for task_id in task_ids:
+        entries.update(mapping.get(task_id, []))
+    if not entries:
+        return ("## Related register entries\n"
+                "No register entries mapped for this task in "
+                "`tools/risks_task_map.json`.")
+    bullets = "\n".join(
+        f"- `{entry_id}` — see `docs/architecture/risks.md`: "
+        f"do not decide an Open OQ silently; mark `OPEN — {entry_id}`."
+        for entry_id in sorted(entries, key=_entry_sort_key)
+    )
+    return f"## Related register entries\n{bullets}"
 
 
 def task_en(task_id: str) -> tuple[str, str] | None:
@@ -184,6 +248,8 @@ def card_body_block(block: dict, tasks: list[dict], branch: str) -> str:
 ## Tasks in this block (execute top-down; block = one PR)
 {task_list}
 
+{related_entries_section([t["id"] for t in tasks])}
+
 ## Scope
 - Work only inside this block's boundary. Report out-of-scope findings to the Orchestrator instead of fixing them.
 - Do not change acceptance tests, ArchUnit rules, ADRs or CI without explicit developer permission.
@@ -229,6 +295,8 @@ def card_body_task(task: dict, branch: str) -> str:
 
 ## Done when (from plan)
 {done or '(see task text)'}
+
+{related_entries_section([task["id"]])}
 
 ## Scope
 - Work only inside this task's boundary. Report out-of-scope findings to the Orchestrator instead of fixing them.

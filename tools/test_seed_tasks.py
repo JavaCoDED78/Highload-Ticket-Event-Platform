@@ -119,5 +119,66 @@ class CardBodyRisksTest(unittest.TestCase):
         self._assert_risks_gate(body)
 
 
+class RelatedEntriesTest(unittest.TestCase):
+    """Related register entries are injected from tools/risks_task_map.json."""
+
+    def _make_task(self, task_id):
+        return {
+            "id": task_id, "text": "Do thing", "done_criterion": "Done",
+            "checked": False, "review": False,
+            "sprint": "Sprint 1", "block": "1.4",
+            "block_title": "Test block", "block_deps": [],
+        }
+
+    def test_mapped_task_lists_entries_sorted(self):
+        section = seed_tasks.related_entries_section(["1.4-02"])
+        self.assertIn("## Related register entries", section)
+        self.assertIn("docs/architecture/risks.md", section)
+        self.assertIn("do not decide an Open OQ silently", section)
+        self.assertIn("OPEN — OQ-11", section)
+        self.assertIn("OPEN — OQ-12", section)
+        self.assertLess(section.index("OQ-11"), section.index("OQ-12"))
+
+    def test_unmapped_task_shows_explicit_line(self):
+        section = seed_tasks.related_entries_section(["1.4-06"])
+        self.assertIn("## Related register entries", section)
+        self.assertIn(
+            "No register entries mapped for this task in "
+            "`tools/risks_task_map.json`.", section)
+
+    def test_block_aggregation_union_dedup_sorted(self):
+        section = seed_tasks.related_entries_section(
+            ["1.4-02", "4.8-01", "1.4-02"])
+        for entry_id in ("OQ-11", "OQ-12", "OQ-13"):
+            self.assertEqual(section.count(f"- `{entry_id}`"), 1, section)
+        self.assertLess(section.index("OQ-11"), section.index("OQ-12"))
+        self.assertLess(section.index("OQ-12"), section.index("OQ-13"))
+
+    def test_task_card_body_inserts_section_after_done_when(self):
+        body = seed_tasks.card_body_task(self._make_task("1.4-02"),
+                                         "wt/1.4-02")
+        self.assertLess(body.index("## Done when"), body.index(
+            "## Related register entries"))
+        self.assertLess(body.index("## Related register entries"),
+                        body.index("## Scope"))
+        self.assertIn("OQ-11", body)
+        self.assertIn("OQ-12", body)
+
+    def test_block_card_body_aggregates_after_tasks_list(self):
+        block = {
+            "id": "1.4", "title": "Test block", "sprint": "Sprint 1",
+            "deps": [],
+        }
+        body = seed_tasks.card_body_block(
+            block, [self._make_task("1.4-02"), self._make_task("1.4-03")],
+            "wt/block-1.4")
+        self.assertLess(body.index("## Tasks in this block"), body.index(
+            "## Related register entries"))
+        self.assertLess(body.index("## Related register entries"),
+                        body.index("## Scope"))
+        for entry_id in ("OQ-11", "OQ-12", "OQ-13"):
+            self.assertEqual(body.count(f"- `{entry_id}`"), 1, body)
+
+
 if __name__ == "__main__":
     unittest.main()

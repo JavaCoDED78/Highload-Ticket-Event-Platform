@@ -1,0 +1,10 @@
+{
+  "_comment": "Only mappings explicitly stated in docs/architecture/risks.md Source / Closing ADR / evidence / Mitigation columns. Keys are task IDs; values are register entry IDs (OQ-<nn> / R-<nn>).",
+  "tasks": {
+    "1.4-02": ["OQ-11", "OQ-12"],
+    "1.4-03": ["OQ-13"],
+    "1.7-13": ["OQ-03"],
+    "4.8-01": ["OQ-11", "OQ-12", "OQ-13"],
+    "4.8-02": ["OQ-11", "OQ-12"]
+  }
+}
