@@ -113,8 +113,22 @@ def index_manifest(manifest: dict):
 
 
 def current_chat_id() -> str | None:
-    """Latest local desktop session chat id from the default profile state.db."""
+    """Chat id of the session that is running this seed.
+
+    Prefer the session env vars set by the desktop/gateway
+    (``HERMES_SESSION_CHAT_ID`` / ``HERMES_SESSION_ID``): they identify
+    the chat that actually invoked the seed. Guessing from the most
+    recently active row in state.db is unreliable when several chats
+    are open — the most active chat is not necessarily the one that
+    assigned the task, and a notify+wake subscription then wakes the
+    wrong Orchestrator session. Only when no session env is present
+    (bare shell / cron) fall back to the latest local session row.
+    """
     import os
+    for var in ("HERMES_SESSION_CHAT_ID", "HERMES_SESSION_ID"):
+        value = os.environ.get(var)
+        if value:
+            return value
     hermes_home = Path(os.environ.get("HERMES_HOME",
                                       Path(os.environ.get("LOCALAPPDATA",
                                                           Path.home())) / "hermes"))
