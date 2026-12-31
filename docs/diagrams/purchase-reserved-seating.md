@@ -98,13 +98,13 @@ Booking inbox → `PAYMENT_RESULT` → `Dispatcher` (§2.5), and no
 Signal is sent directly from REST. Booking statuses shown:
 `HOLD_PENDING`, `HELD`, `PAYMENT_PENDING`, `CONFIRMED`.
 Inventory states shown: `AVAILABLE`, `HELD`, `ALLOCATED`,
-`SOLD`. All three blocks use enlarged sequence fonts (18px
-actors/messages, 15px notes) via the `%%{init}%%` directive.
+`SOLD`. All three blocks use an enlarged 18px font via the top-level
+`fontSize` in the `%%{init}%%` directive.
 
 ### Phase 1 — Creation, fraud and hold (steps 1–7)
 
 ```mermaid
-%%{init: {"sequence": {"actorFontSize": 18, "messageFontSize": 18, "noteFontSize": 15, "actorMargin": 70}}}%%
+%%{init: {"fontSize": 18}}%%
 sequenceDiagram
     participant Client
     participant API
@@ -147,7 +147,7 @@ Phase 1 ends with the poll showing `HELD`. Phase 2a continues from `POST /bookin
 ### Phase 2a — Authorize and allocate (steps 8–12)
 
 ```mermaid
-%%{init: {"sequence": {"actorFontSize": 18, "messageFontSize": 18, "noteFontSize": 15, "actorMargin": 70}}}%%
+%%{init: {"fontSize": 18}}%%
 sequenceDiagram
     participant Workflow
     participant Dispatcher
@@ -192,7 +192,7 @@ Phase 2a ends after `allocated`. Phase 2b continues with capture.
 ### Phase 2b — Capture, sale and issuance (steps 13–16)
 
 ```mermaid
-%%{init: {"sequence": {"actorFontSize": 18, "messageFontSize": 18, "noteFontSize": 15, "actorMargin": 70}}}%%
+%%{init: {"fontSize": 18}}%%
 sequenceDiagram
     participant Workflow
     participant Dispatcher
@@ -332,11 +332,13 @@ mapped for 1.5-01 in `tools/risks_task_map.json`.
 ## Verification
 
 Verification was run in the `wt/1.5-01-font-size` worktree on top
-of cherry-pick `7f8f71b` (Phase 2 → 2a/2b split, applied as
-`2aaebfa`); the only change on top of that cherry-pick is the
-enlarged-font `%%{init}%%` directive in each of the 3 blocks plus
-the one `## Diagram` intro sentence. The exact commands and
-observed results are recorded below.
+of commit `8d3fa08` (which itself sits on cherry-pick `7f8f71b`,
+the Phase 2 → 2a/2b split, applied as `2aaebfa`). This follow-up
+replaces the inert `sequence.*` font keys in each block's
+`%%{init}%%` directive with the top-level `fontSize` form, which
+Kroki's current mermaid build honours, plus the one `## Diagram`
+intro sentence. The exact commands and observed results are
+recorded below.
 
 1. Kroki render of every fenced `mermaid` block (3), POST to
    `https://kroki.io/mermaid/svg` with a browser `User-Agent`:
@@ -346,25 +348,17 @@ observed results are recorded below.
    ```
 
    Observed: `mermaid blocks: 3`; every block's first line is the
-   exact init directive
-   `%%{init: {"sequence": {"actorFontSize": 18, "messageFontSize": 18, "noteFontSize": 15, "actorMargin": 70}}}%%`
-   and its second line is `sequenceDiagram`. `block 1: HTTP 200,
-   bytes=35367, has <svg: True`, `block 2: HTTP 200, bytes=35675,
-   has <svg: True`, `block 3: HTTP 200, bytes=38119, has <svg:
-   True`, exit `0`. Font-size inspection of the returned SVGs:
-   `font-size="18"` count `0` and `font-size="15"` count `0` in
-   every block; the only font-size values present are `16px`
-   (33 occurrences in block 1, 33 in block 2, 38 in block 3, all
-   in `style="... font-size: 16px ..."` attributes). So the Kroki
-   build used here does not expose the `actorFontSize` /
-   `messageFontSize` / `noteFontSize` values as `font-size="18"` /
-   `font-size="15"` attributes in the SVG; this is reported
-   explicitly, and the fallback assertion — the init directive is
-   present verbatim as the first line of all 3 blocks (checked by
-   the script above and by the structural check below) — is what
-   is verified. The enlarged sizes take effect in renderers that
-   honour the `%%{init}%%` sequence config; no message,
-   participant, label or structure was changed.
+   exact init directive `%%{init: {"fontSize": 18}}%%` and its
+   second line is `sequenceDiagram`. `block 1: HTTP 200,
+   bytes=35345, has <svg: True`, `block 2: HTTP 200, bytes=35625,
+   has <svg: True`, `block 3: HTTP 200, bytes=38067, has <svg:
+   True`, exit `0`. Font-size declarations in the returned SVGs
+   (`font-size: Npx` in `style` attributes; no `font-size="..."`
+   attributes are emitted): block 1 `{'16': 2, '18': 30}`,
+   block 2 `{'16': 2, '18': 30}`, block 3 `{'16': 2, '18': 35}` —
+   an `18px` majority in every block, with only 2 internal
+   elements staying at `16px`. No message, participant, label or
+   structure was changed.
 
 2. Structural check (scratch script, not committed):
 
@@ -372,8 +366,9 @@ observed results are recorded below.
    python3 <scratch>/verify_font_size.py docs/diagrams/purchase-reserved-seating.md
    ```
 
-   Observed: `blocks: 3`, `init directive verbatim as first line
-   in all 3 blocks: True`, `block 1: declared (7): ['Client',
+   Observed: `blocks: 3`, `init verbatim as first line
+   in all 3 blocks: True` (the top-level `%%{init: {"fontSize": 18}}%%`
+   form, second line `sequenceDiagram`), `block 1: declared (7): ['Client',
    'API', 'Booking', 'Dispatcher', 'Workflow', 'FraudCheck',
    'Inventory'], edges: 12, used==declared set: True`, `block 2:
    declared (7): ['Workflow', 'Dispatcher', 'Booking', 'Payment',
