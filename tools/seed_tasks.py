@@ -293,7 +293,8 @@ def create_card(title: str, body: str, key: str, branch: str, assignee: str,
             run(["hermes", "kanban", "specify", tid], dry_run)
             if chat_id:
                 run(["hermes", "kanban", "notify-subscribe", tid,
-                     "--platform", "local", "--chat-id", chat_id], dry_run)
+                     "--platform", "local", "--chat-id", chat_id,
+                     "--delivery-mode", "notify+wake"], dry_run)
         else:
             print(f"WARN: could not parse task id from output for '{title}'; "
                   f"specify/subscribe skipped")
