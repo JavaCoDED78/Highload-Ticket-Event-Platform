@@ -76,17 +76,17 @@ authoritative owner.
 
 | # | Data | Authoritative owner |
 |---|---|---|
-| 1 | Мероприятия, площадки, цены публикации | Catalog module / Catalog schema |
-| 2 | Статус места и квота | Inventory module / Inventory schema |
-| 3 | Действующие offer и статус продаж | Inventory module (версионированная проекция Catalog) |
-| 4 | Состояние заказа и клиентского checkout | Booking module / Booking schema |
-| 5 | Платёжные попытки, операции PSP и финансовые проводки | Payment module / Payment schema |
-| 6 | Выпущенные билеты и факт использования | Ticketing module / Ticketing schema |
-| 7 | Оперативный cache/rate limit/lease | Redis, только при включении соответствующего этапа; не источник истины |
-| 8 | Выполнение долгоживущих процессов | Temporal |
-| 9 | Доменная история для интеграций | Transactional Outbox соответствующего модуля |
-| 10 | Потоковая аналитика | ClickHouse, как восстанавливаемая проекция (расширение) |
-| 11 | Семантический индекс | AI module + pgvector, как восстанавливаемая проекция (расширение) |
+| 1 | Events, venues, publication prices | Catalog module / Catalog schema |
+| 2 | Seat status and quota | Inventory module / Inventory schema |
+| 3 | Active offers and sales status | Inventory module (versioned projection of Catalog) |
+| 4 | Order state and customer checkout | Booking module / Booking schema |
+| 5 | Payment attempts, PSP operations and financial postings | Payment module / Payment schema |
+| 6 | Issued tickets and use fact | Ticketing module / Ticketing schema |
+| 7 | Operational cache / rate limit / lease | Redis, only when the corresponding stage is enabled; not a source of truth |
+| 8 | Execution of long-running processes | Temporal |
+| 9 | Domain history for integrations | Transactional Outbox of the corresponding module |
+| 10 | Streaming analytics | ClickHouse, as a recoverable projection (extension) |
+| 11 | Semantic index | AI module + pgvector, as a recoverable projection (extension) |
 
 Constraint from §2.2:
 
