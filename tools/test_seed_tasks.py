@@ -88,5 +88,36 @@ class CurrentChatIdTest(unittest.TestCase):
         self.assertIsNone(seed_tasks.current_chat_id())
 
 
+class CardBodyRisksTest(unittest.TestCase):
+    """Seeded card bodies must gate on the OQ/R register."""
+
+    _task = {
+        "id": "1.4-01", "text": "Do thing", "done_criterion": "Done",
+        "checked": False, "review": False,
+        "sprint": "Sprint 1", "block": "1.4",
+        "block_title": "Test block", "block_deps": [],
+    }
+    _block = {
+        "id": "1.4", "title": "Test block", "sprint": "Sprint 1",
+        "deps": [],
+    }
+
+    def _assert_risks_gate(self, body):
+        self.assertIn("docs/architecture/risks.md", body)
+        self.assertIn("Deferred decisions", body)
+        self.assertIn("OQ-<nn>", body)
+        self.assertIn("none deferred", body)
+        self.assertIn("never decide an Open OQ silently", body)
+
+    def test_block_card_body_references_risks_and_deferred_decisions(self):
+        body = seed_tasks.card_body_block(self._block, [self._task],
+                                          "wt/block-1.4")
+        self._assert_risks_gate(body)
+
+    def test_task_card_body_references_risks_and_deferred_decisions(self):
+        body = seed_tasks.card_body_task(self._task, "wt/1.4-01")
+        self._assert_risks_gate(body)
+
+
 if __name__ == "__main__":
     unittest.main()
