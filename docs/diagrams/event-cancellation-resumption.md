@@ -96,15 +96,22 @@ no checkpoint is a transaction spanning a call.
 
 ## Diagram
 
-Two `sequenceDiagram` blocks. Both blocks declare exactly
-8 participants, in the same order: `Organizer`, `Catalog`,
+Two `sequenceDiagram` blocks. Block A declares exactly
+8 participants, in order: `Organizer`, `Catalog`,
 `Inventory`, `CancellationWorkflow`, `Booking`,
-`RefundWorkflow`, `Ticketing`, `Payment`. No other
-participant is declared or auto-created in either block
-(no PSP, no notification participant, no generic
-`Workflow`): the PSP parallelism limit is a `Note` over
-`Payment` only, and buyer notifications (§4.8 step 4) are
-a `Note` only (non-critical, outbox-driven). Both blocks
+`RefundWorkflow`, `Ticketing`, `Payment`. Block B declares
+exactly 7 participants, in order: `Organizer`, `Catalog`,
+`CancellationWorkflow`, `Booking`, `RefundWorkflow`,
+`Ticketing`, `Payment` — `Inventory` is deliberately
+absent from Block B because Checkpoint 2 already closed
+sales, so on resume Inventory is not touched. In both
+blocks the used-participant set equals the declared set.
+No other participant is declared or auto-created in
+either block (no PSP, no notification participant, no
+generic `Workflow`): the PSP parallelism limit is a
+`Note` over `Payment` only, and buyer notifications
+(§4.8 step 4) are a `Note` only (non-critical,
+outbox-driven). Both blocks
 use an enlarged 18px font via the top-level `fontSize` in
 the `%%{init}%%` directive, as the first line, followed by
 `sequenceDiagram`. `Note` texts carry only the key fact
@@ -163,12 +170,18 @@ sequenceDiagram
 
 ### Block B — interruption after a checkpoint, then resumption
 
+Block B declares exactly 7 participants, in order:
+`Organizer`, `Catalog`, `CancellationWorkflow`, `Booking`,
+`RefundWorkflow`, `Ticketing`, `Payment`. `Inventory` is
+deliberately absent: Checkpoint 2 already closed sales,
+so on resume Inventory is not touched. The
+used-participant set equals the declared set.
+
 ```mermaid
 %%{init: {"fontSize": 18}}%%
 sequenceDiagram
     participant Organizer
     participant Catalog
-    participant Inventory
     participant CancellationWorkflow
     participant Booking
     participant RefundWorkflow
@@ -181,7 +194,7 @@ sequenceDiagram
     Note over Catalog: Returns the original result, no second CANCELLED transition
     Catalog->>CancellationWorkflow: resume cancellation (eventId)
     Note over CancellationWorkflow: Checkpoints read first, completed units skipped, bookingId-1 not redrawn
-    Note over Inventory: Sales already closed, no new hold/allocate, ALLOCATED untouched
+    Note over CancellationWorkflow: Inventory deliberately absent - Checkpoint 2 already closed sales
     CancellationWorkflow->>Booking: list affected bookings (eventId, page)
     CancellationWorkflow->>Booking: START_REFUND (bookingId-2)
     Note over Booking: Only unfinished unit started, same stable refundOperationId reused on retry
@@ -239,7 +252,9 @@ shown in a step are the IDs labelled on that message or
 | 30 | — (`Note` over CancellationWorkflow) | **Checkpoint 4** (completion) — all compensation units checkpointed after the last unit | `eventId`. |
 | 31 | — (`Note` over CancellationWorkflow) | Buyer notifications queued via outbox (non-critical, §4.8 step 4); progress/errors visible to the operator (§4.8 step 5) | `eventId`. |
 
-Block A draws exactly 8 messages and 23 `Note`s. Exactly
+Block A draws exactly 8 messages and 23 `Note`s, over
+exactly 8 declared participants; the
+used-participant set equals the declared set. Exactly
 one `START_REFUND`, one ticket-annulment message and one
 refund request for the representative order; the refund
 request (step 22) comes strictly after the ticket
@@ -257,7 +272,7 @@ annulment (step 18). The `list affected bookings` call
 | 4 | — (`Note` over Catalog) | Returns the original result; no second `CANCELLED` transition | `eventId`. |
 | 5 | Catalog → CancellationWorkflow | `resume cancellation` (§4.8 step 5) | `eventId`. |
 | 6 | — (`Note` over CancellationWorkflow) | Checkpoints are read first; completed units are skipped — `bookingId-1` appears only in `Note`s in this block, never in a message label | `eventId`. |
-| 7 | — (`Note` over Inventory) | Sales already closed; no new hold/allocate; `ALLOCATED` untouched | `eventId`. |
+| 7 | — (`Note` over CancellationWorkflow) | `Inventory` deliberately absent — Checkpoint 2 already closed sales, so on resume Inventory is not touched; no new hold/allocate; `ALLOCATED` untouched | `eventId`. |
 | 8 | CancellationWorkflow → Booking | `list affected bookings` — paged, via the booking API only (plan 8.2-05) | `eventId`, `page`. |
 | 9 | CancellationWorkflow → Booking | `START_REFUND` — only for the unfinished unit; exactly ONE `START_REFUND` message in this block (§3.5.4, plan 8.2-11) | `bookingId-2`. |
 | 10 | — (`Note` over Booking) | Only unfinished unit started; a retry reuses the SAME stable `refundOperationId` for the same unit | `refundOperationId-2`. |
@@ -271,7 +286,10 @@ annulment (step 18). The `list affected bookings` call
 | 18 | — (`Note` over CancellationWorkflow) | **Checkpoint** — durable checkpoint recorded for `bookingId-2` only after the refund success | `bookingId-2`. |
 | 19 | — (`Note` over CancellationWorkflow) | **Checkpoint 4** — all units checkpointed; buyer notifications queued via outbox | `eventId`. |
 
-Block B draws exactly 7 messages and 12 `Note`s. Exactly
+Block B draws exactly 7 messages and 12 `Note`s, over
+exactly 7 declared participants (`Inventory` absent —
+Checkpoint 2 already closed sales); the
+used-participant set equals the declared set. Exactly
 one `START_REFUND` (step 9) and exactly one refund
 request (step 14) — both for the unfinished unit only.
 The refund request (step 14) comes strictly after the
@@ -298,7 +316,10 @@ Active `HELD` release is Inventory-internal via separate
 idempotent commands, not a message in either block
 (§3.4.4.1). Block B draws no new Catalog or Inventory
 commit: the repeat cancel returns the original result
-and sales are already closed.
+and sales are already closed. Block B declares 7
+participants (no `Inventory` — Checkpoint 2 already
+closed sales); in both blocks the used-participant
+set equals the declared set.
 
 ## Checkpoint table
 
@@ -386,9 +407,11 @@ only; their owners and closing gates are in
 ## Verification
 
 Verification was run in the `wt/1.5-14` worktree for
-this task (1.5-14, new file only). The exact commands
+this task (1.5-14, single file). The exact commands
 and observed results are recorded below after the
-checks were executed.
+checks were executed. The Block B participant-set
+correction (7 declared, no `Inventory`) is included
+in the results below.
 
 1. Structural check plus Kroki render (scratch script,
    not committed), POSTing both fenced `mermaid` blocks
@@ -412,13 +435,16 @@ checks were executed.
    `present`: all 8 participants plus `cancel event`,
    `close sales`, `start cancellation`, `START_REFUND`,
    `cancel issued tickets`, `refund`, `SUCCEEDED`: True.
-   Block 2 `declared` identical to Block 1, `used` equals
+   Block 2 `declared=['Organizer', 'Catalog',
+   'CancellationWorkflow', 'Booking', 'RefundWorkflow',
+   'Ticketing', 'Payment']` (7 — no `Inventory`, as
+   Checkpoint 2 already closed sales), `used` equals
    the declared set, `messages=7`, refund requests `=1`,
    annulment index 4 < refund index 5,
    `START_REFUND in Block B: 1`, `notes=12
-   note_lengths=[107, 98, 82, 108, 88, 98, 99, 96, 105,
+   note_lengths=[107, 98, 82, 108, 101, 98, 99, 96, 105,
    88, 109, 112]` (all ≤ 140); `Kroki block 2: HTTP 200,
-   bytes=37362, has <svg: True`, `present`: all 8
+   bytes=36170, has <svg: True`, `present`: all 7
    participants plus `cancel event`, `resume
    cancellation`, `START_REFUND`, `cancel issued
    tickets`, `refund`, `SUCCEEDED`: True. `Checkpoint
