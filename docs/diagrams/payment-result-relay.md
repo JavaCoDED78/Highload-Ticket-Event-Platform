@@ -94,7 +94,9 @@ and `bookingId`. Commit boundaries (a) and (b) are marked
 with `Note`s; commit boundary (b) is paired with an
 `activate`/`deactivate` at message 4. The Relay and the
 Dispatcher read their durable records by `Note`, not by a
-message. The diagram ends at the Signal; no Booking status
+message. `Note` texts carry only the boundary/owner and the
+key fact; the full field lists stay in the Message order and
+Commit boundaries tables below. The diagram ends at the Signal; no Booking status
 transition is drawn.
 
 ```mermaid
@@ -106,15 +108,15 @@ sequenceDiagram
     participant Dispatcher
     participant Workflow
 
-    Note over Payment: Commit boundary (a) - ONE local transaction in Payment - state change plus event in Payment own-schema outbox_events (eventId, eventType, schemaVersion, aggregate fields, occurredAt)
-    Note over Relay: Polling relay in Worker wiring - reads the event from Payment outbox_events with FOR UPDATE SKIP LOCKED
+    Note over Payment: Commit boundary (a) - ONE local transaction in Payment: state change + event in own-schema outbox_events
+    Note over Relay: Polling relay in Worker wiring - reads Payment outbox_events with FOR UPDATE SKIP LOCKED
     Relay->>Booking: deliver payment result event (eventId, eventType, payload)
     activate Booking
-    Note over Booking: Commit boundary (b) - ONE local transaction - inbox insert by eventId with unique constraint, duplicate eventId finishes without repeated effect, plus PAYMENT_RESULT command in workflow_command_outbox (command_id, booking_id, workflow_id=bookingId, command_type=PAYMENT_RESULT, per-Booking sequence number, input reference, status, attempt_count, next_attempt_at, lease_until, dispatched_at, last_error)
+    Note over Booking: Commit boundary (b) - ONE local transaction: inbox by eventId + PAYMENT_RESULT in workflow_command_outbox
     deactivate Booking
-    Note over Dispatcher: Reads PAYMENT_RESULT (command_id, bookingId) from workflow_command_outbox under lease/conditional update, in per-Booking creation order
+    Note over Dispatcher: Reads PAYMENT_RESULT from workflow_command_outbox under lease, per-Booking creation order
     Dispatcher->>Workflow: Signal PAYMENT_RESULT (command_id, booking_id, workflow_id=bookingId)
-    Note over Dispatcher: Commit boundary (c) - marks the command dispatched/processed only after Temporal confirms, Workflow drops a duplicate Signal by command_id, no transaction spans the Dispatcher to Temporal call
+    Note over Dispatcher: Commit boundary (c) - mark processed only after Temporal confirms, duplicate Signal dropped by command_id
 ```
 
 ## Message order
@@ -253,6 +255,22 @@ results are recorded below.
    ```bash
    python3 tools/check_markdown_links.py
    ```
+
+   Observed: `OK: all relative Markdown links resolve`,
+   exit `0`.
+
+4. Readability pass (this task, `wt/1.5-04-readability`): the
+   five `Note` texts were shortened to boundary/owner + key
+   fact only (lengths 123, 105, 124, 111, 127 — all
+   `<= 140`), dropping the exhaustive field enumerations
+   from the diagram, which stay unchanged in the Message
+   order and Commit boundaries tables. Re-verified with
+   the same Kroki render (HTTP 200, bytes=28872, has
+   `<svg: True`, exit `0`) and structural check
+   (`declared==expected: True`, `edges (2)` in order,
+   `forbidden edges: []`, boundary Notes (a)/(b)/(c)
+   present, `RESULT: PASS`, exit `0`), and the markdown
+   link check above.
 
 No other tests were run: there is no Payment/Booking/
 Dispatcher code in this task (diagram only, block 1.5), so
