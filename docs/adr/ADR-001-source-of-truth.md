@@ -1,6 +1,6 @@
 # ADR-001: Source of truth, module ownership and PostgreSQL schema on MVP
 
-- **Status:** `PROPOSED`
+- **Status:** `ACCEPTED`
 - **Date:** 2027-01-01
 - **Owner:** `01-domain-system-architect`
 - **Decision owner:** project owner (line-by-line review, 🔍 gate, task 1.6-01)
@@ -557,8 +557,8 @@ task's handoff.
 
 ## Approval record
 
-Pending — project-owner line-by-line review required (🔍, task
-1.6-01); not accepted by the worker. Status remains `PROPOSED`
-until the owner's approval is recorded on the Kanban card
-`t_0b27dd4a`; the `ACCEPTED` flip is a separate Orchestrator
-integration commit after that approval.
+Accepted by the project owner on 2027-01-01 after line-by-line review of
+the diff (🔍 gate, task 1.6-01, Kanban card `t_0b27dd4a`). The
+Orchestrator verified the diff and evidence independently before the
+owner review; the `ACCEPTED` flip was recorded as a separate
+integration commit after the approval was recorded on the card.
