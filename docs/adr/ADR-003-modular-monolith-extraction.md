@@ -1,6 +1,6 @@
 # ADR-003: Modular Monolith, API/Worker runtime roles and extraction criteria
 
-- **Status:** `PROPOSED`
+- **Status:** `ACCEPTED`
 - **Date:** 2027-01-01
 - **Owner:** `01-domain-system-architect`
 - **Decision owner:** project owner (line-by-line review, 🔍 gate, task 1.6-03)
@@ -599,8 +599,7 @@ in the task handoff, not claimed here.
 
 ## Approval record
 
-`PROPOSED` — not accepted. Pending project-owner line-by-line
-review (🔍 gate, task 1.6-03). The `ACCEPTED` flip is a
-separate Orchestrator integration commit after the approval
-is recorded on the Kanban card; this draft does not record
-any approval.
+`ACCEPTED` — approved by the project owner after line-by-line
+review (🔍 gate, task 1.6-03), recorded 2027-01-01 on Kanban
+card `t_c6e14b7d`. The flip from `PROPOSED` was made in a
+separate Orchestrator integration commit after the approval.
