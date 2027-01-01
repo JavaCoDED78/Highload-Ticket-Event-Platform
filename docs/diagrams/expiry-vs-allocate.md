@@ -188,6 +188,15 @@ boundary in Branch B only.
 | (a) Inventory release transaction | B | Inventory | ONE local transaction: conditional update — resource `HELD -> AVAILABLE`, reservation record ends in `CANCELLED`, on still-`HELD`, `reservationId` match and `hold_expires_at <= database_now()` | `Note` over `Inventory` at Branch B step 3. |
 | (b) Booking `EXPIRED` transition transaction | B | Booking | ONE local transaction: transition to `EXPIRED`, only after confirmed release | `Note` over `Booking` + `activate`/`deactivate` at Branch B step 9. |
 
+## Recovery paths
+
+General rule: a crash after a local commit leaves the durable record as the recovery source, and the next step is re-driven from that record (Dispatcher lease takeover, Temporal replay from history, relay re-poll, sweeper re-check, or status inquiry); a crash before any commit leaves no durable intent, so the caller safely retries with the same stable identity and no duplicate effect occurs. Sections cited: §3.4.4, §3.5.5.
+
+| Boundary | Crash point | Recovery actor / mechanism | Result / guarantee |
+|---|---|---|---|
+| (a) Inventory allocate transaction (Branch A) | After the Inventory commit, before the `allocated` reply reaches the Workflow (Branch A step 4). | Temporal deterministic replay from history; a repeated `allocate` fails the still-`HELD` guard, and the sweeper `release` fails the same guard against an already-`ALLOCATED` resource. | Exactly one `HELD → ALLOCATED` transition; `ALLOCATED` cannot expire automatically and no second transition is possible. |
+| (a) Inventory release transaction (Branch B) | After the Inventory commit, before the `released` reply reaches the Sweeper (Branch B step 4). | The Workflow queries the reservation state by `reservationId` (Branch B step 7) and acts only on the confirmed release; a repeated sweeper `release` fails the still-`HELD` guard. | Exactly one `HELD → AVAILABLE` transition; expiry is committed by the Inventory transaction, not by the deadline alone. |
+| (b) Booking `EXPIRED` transition transaction (Branch B) | After the Booking commit, before the `EXPIRED` reply reaches the Workflow (Branch B step 9). | Temporal deterministic replay from history; the Workflow re-checks the reservation state and preserves the `VOID` intent for a late authorize success instead of re-holding. | `EXPIRED` is written only after a confirmed release; the hold is never recreated. |
 ## Invariants preserved
 
 - `hold_expires_at` is authoritative (PostgreSQL, TTL 10 min, no

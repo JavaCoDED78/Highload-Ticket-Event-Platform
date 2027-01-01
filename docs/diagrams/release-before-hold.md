@@ -140,6 +140,14 @@ drawn.
 | (a) Inventory release transaction | Inventory | ONE local transaction: the reservation record is created directly in `CANCELLED` for the unknown `reservationId`; no seat or counter change. | `Note` over `Inventory` at step 3. |
 | (b) Booking transition transaction | Booking | ONE local transaction: `HOLD_PENDING` → `CANCELLED` plus `booking_item_units` marked cancelled. | `Note` over `Booking` + `activate`/`deactivate` at step 6. |
 
+## Recovery paths
+
+General rule: a crash after a local commit leaves the durable record as the recovery source, and the next step is re-driven from that record (Dispatcher lease takeover, Temporal replay from history, relay re-poll, sweeper re-check, or status inquiry); a crash before any commit leaves no durable intent, so the caller safely retries with the same stable identity and no duplicate effect occurs. Sections cited: §3.5.1, §3.5.5.
+
+| Boundary | Crash point | Recovery actor / mechanism | Result / guarantee |
+|---|---|---|---|
+| (a) Inventory release transaction | After the Inventory commit, before the late `hold` arrives (step 4). | Inventory keeps the reservation record in `CANCELLED`; the late `hold` with the same `reservationId` is rejected with `RESERVATION_CANCELLED`, and the record insert/lock is serialized on the unique `reservation_id` constraint. | No seat or counter change; the same `reservationId` can never create a new hold. |
+| (b) Booking transition transaction | After the Booking commit, before the `CANCELLED` reply reaches the Workflow (step 7). | Temporal deterministic replay from history; the Workflow re-checks the reservation state by `reservationId` and sends no second `hold` — a repeated `hold` is rejected again with `RESERVATION_CANCELLED`. | `HOLD_PENDING → CANCELLED` is durable once; no retry and no resurrection of the hold. |
 ## Invariants preserved
 
 - A `release` for an unknown `reservationId` is not a no-op:

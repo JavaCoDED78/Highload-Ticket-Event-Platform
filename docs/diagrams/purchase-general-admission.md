@@ -303,9 +303,24 @@ transaction spans a PSP, network or cross-module call.
 | (e) Inventory confirmSold | Inventory | `ALLOCATED → SOLD` | `Note` + `activate Inventory` at step 14. |
 | (f) Issuance (per unit) | Ticketing | One ticket per active unit, idempotent separately per unit by `ticketIssuanceId` / `unit_id`; unique `ticketing.tickets.booking_item_unit_id` | `Note` + `activate Ticketing` inside the per-unit loop at step 15. |
 
-Recovery after a crash at each boundary is task 1.5-16 and is
-**not** drawn here; no recovery path is invented in this diagram.
+Recovery paths are documented in [Recovery paths](#recovery-paths) below; no recovery path is drawn in the diagram.
 
+## Recovery paths
+
+General rule: a crash after a local commit leaves the durable record as the recovery source, and the next step is re-driven from that record (Dispatcher lease takeover, Temporal replay from history, relay re-poll, sweeper re-check, or status inquiry); a crash before any commit leaves no durable intent, so the caller safely retries with the same stable identity and no duplicate effect occurs. Sections cited: §3.5.1, §3.5.5, §2.5, §3.4.4.
+
+| Boundary | Crash point | Recovery actor / mechanism | Result / guarantee |
+|---|---|---|---|
+| (a) Booking create | After the Booking commit, before the Dispatcher starts the Workflow (step 4). | Command Dispatcher re-reads `workflow_command_outbox` under lease/conditional update; an expired `lease_until` is taken over after restart; the record is marked processed only after Temporal confirms, or after `AlreadyStarted` verification for `WorkflowId = bookingId`. | `reservationId` and the `PENDING` `booking_item_units` are durable before any Inventory call; no second `START` and no second business process (`REJECT_DUPLICATE`). |
+| (b) Pay intent | After the Booking commit, before the Dispatcher signals `PAY_REQUESTED` (step 9). | Command Dispatcher lease/conditional update with expired-`lease_until` takeover after restart; the Workflow drops a repeated Signal by `command_id`. | `PAYMENT_PENDING` and the pay intent are durable; no duplicate pay effect and no Signal sent directly from REST. |
+| (c) Payment result + outbox (authorize) | After the Payment commit, before the Relay polls and delivers the event (step 11). | Relay re-polls `payment.outbox_events` for `eventId=authorize-result-1`; Booking inbox dedupes by `eventId` before creating the `PAYMENT_RESULT` command. | The Payment record is the source of truth; duplicate delivery creates no repeated effect and no second command. |
+| (c) Payment result + outbox (capture) | After the Payment commit, before the Relay polls and delivers the event (step 13). | Relay re-polls `payment.outbox_events` for `eventId=capture-result-1`; Booking inbox dedupes by `eventId` before creating the `PAYMENT_RESULT` command. | `capture-1` stays distinct from `authorize-1`; no duplicate capture effect. |
+| (d) Booking inbox + command (authorize) | After the Booking commit, before the Dispatcher signals `PAYMENT_RESULT` (step 11). | Command Dispatcher lease/conditional update with expired-`lease_until` takeover; the Workflow drops a repeated Signal by `command_id=payment-result-auth-1`. | One inbox record and one command per `eventId`; no second `PAYMENT_RESULT` effect. |
+| (d) Booking inbox + command (capture) | After the Booking commit, before the Dispatcher signals `PAYMENT_RESULT` (step 13). | Command Dispatcher lease/conditional update with expired-`lease_until` takeover; the Workflow drops a repeated Signal by `command_id=payment-result-cap-1`. | One inbox record and one command per `eventId`; no second `PAYMENT_RESULT` effect. |
+| (e) Inventory hold | After the Inventory commit, before the Workflow records `HELD` (step 7). | Temporal deterministic replay from history; a repeated `hold` is idempotent by `reservationId` and returns the same held result. The Inventory sweeper releases only on TTL, by conditional update. | Exactly one `HELD` of `quantity` on the `(eventId, ticketTypeId)` quota; a deadline alone changes nothing. |
+| (e) Inventory allocate | After the Inventory commit, before the Workflow receives `allocated` (step 12). | Temporal deterministic replay from history; a repeated `allocate` is guarded by `reservationId` match and hold validity, so an already-`ALLOCATED` quota is not transitioned again. | Exactly one `HELD → ALLOCATED` transition; capacity never exceeds `TOTAL_CAPACITY`. |
+| (e) Inventory confirmSold | After the Inventory commit, before the Workflow issues tickets (step 15). | Temporal deterministic replay from history; `confirmSold` is only issued on confirmed capture and is guarded by `reservationId` match, so a repeat against an already-`SOLD` quota changes nothing. | Exactly one `ALLOCATED → SOLD` transition, only after confirmed capture. |
+| (f) Issuance (per unit) | After a per-unit Ticketing commit, before the Workflow confirms the Booking (step 16). | Temporal deterministic replay from history; a repeated issuance for a unit is idempotent separately per unit by `ticketIssuanceId` / `unit_id`. | At most one active ticket per unit; `CONFIRMED` only after `SOLD` and issuance for every unit. |
 ## Invariants preserved
 
 - `reservationId` is durably saved in boundary (a) before the
@@ -365,8 +380,7 @@ mapped for 1.5-02 in `tools/risks_task_map.json`.
 - Unit deactivation on `EXPIRED`/`CANCELLED` and the
   release-before-hold / expiry-vs-allocate flows: tasks
   1.5-05, 1.5-06 and 1.5-11, deferred and not drawn here.
-- Recovery after a crash at each commit boundary: task 1.5-16,
-  deferred and not drawn here.
+- Recovery after a crash at each commit boundary: see [Recovery paths](#recovery-paths).
 - Failure, race and challenge paths: later block 1.5 tasks
   (1.5-05, 1.5-06, 1.5-07, 1.5-08, 1.5-09, 1.5-10, 1.5-11).
 

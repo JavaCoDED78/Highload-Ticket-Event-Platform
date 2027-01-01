@@ -172,6 +172,14 @@ no second boundary.
 | (a) Ticketing validation transaction | A | Ticketing | ONE local transaction, conditional atomic `ISSUED -> USED`; only the first request gets `ACCEPTED` (§4.6, §3.7) | `Note` over `Ticketing` at Block A step 3. |
 | (a) Ticketing validation transaction | B | Ticketing | ONE local transaction, conditional atomic `ISSUED -> USED`; only the first request gets `ACCEPTED` (§4.6, §3.7) | `Note` over `Ticketing` at Block B step 3. |
 
+## Recovery paths
+
+General rule: a crash after a local commit leaves the durable record as the recovery source, and the next step is re-driven from that record (Dispatcher lease takeover, Temporal replay from history, relay re-poll, sweeper re-check, or status inquiry); a crash before any commit leaves no durable intent, so the caller safely retries with the same stable identity and no duplicate effect occurs. Sections cited: §4.6, §3.7.
+
+| Boundary | Crash point | Recovery actor / mechanism | Result / guarantee |
+|---|---|---|---|
+| (a) Ticketing validation transaction (Block A) | After the Ticketing commit, before the `ACCEPTED` reply to Scanner A (Block A step 4). | Ticketing serves the durable `USED` state; the second scanner's `validate` is answered `ALREADY_USED`, changes no state and creates no second boundary. Both attempts are audited with `gateId` / `deviceId`. | Exactly one `ISSUED → USED` transition; `ACCEPTED` only to the first request. A crash before the commit leaves the ticket `ISSUED`, so the retry races again and the winner is decided by commit order only. |
+| (a) Ticketing validation transaction (Block B) | After the Ticketing commit, before the `ACCEPTED` reply to Scanner B (Block B step 4). | Ticketing serves the durable `USED` state; the second scanner's `validate` is answered `ALREADY_USED`, changes no state and creates no second boundary. Both attempts are audited with `gateId` / `deviceId`. | Exactly one `ISSUED → USED` transition; `ACCEPTED` only to the first request. A crash before the commit leaves the ticket `ISSUED`, so the retry races again and the winner is decided by commit order only. |
 ## Invariants preserved
 
 - At most one successful `ISSUED -> USED` transition per
@@ -212,8 +220,8 @@ are in `docs/architecture/risks.md`.
   winner); the enforcement evidence is deferred to Ticketing
   implementation — no Ticketing code exists.
 - Fenced to sibling tasks, not drawn here: refund vs
-  validation (1.5-12); crash recovery at each commit
-  boundary (1.5-16). No messages are invented for these
+  validation (1.5-12); crash recovery at each commit boundary: see
+  [Recovery paths](#recovery-paths). No messages are invented for these
   fences.
 
 ## Verification

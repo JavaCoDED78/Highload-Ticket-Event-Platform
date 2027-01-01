@@ -255,6 +255,19 @@ boundaries; Block B draws exactly 5.
 | (d) Booking `START_REFUND` transaction | B | Booking | ONE local transaction: post-`CONFIRMED` cancel → `START_REFUND` (`WorkflowId = refund-{bookingId}`, `REJECT_DUPLICATE`) → `CANCEL_REQUESTED` | `Note` over `Booking` at Block B step 14. |
 | (e) Booking `CANCELLED` transaction | B | Booking | ONE local transaction: `CANCELLED` only after successful refund | `Note` over `Booking` at Block B step 20. |
 
+## Recovery paths
+
+General rule: a crash after a local commit leaves the durable record as the recovery source, and the next step is re-driven from that record (Dispatcher lease takeover, Temporal replay from history, relay re-poll, sweeper re-check, or status inquiry); a crash before any commit leaves no durable intent, so the caller safely retries with the same stable identity and no duplicate effect occurs. Sections cited: §3.5.4, §4.5, §3.12, §3.5.5.
+
+| Boundary | Crash point | Recovery actor / mechanism | Result / guarantee |
+|---|---|---|---|
+| (a) Booking cancel-intent transaction (Block A) | After the Booking commit, before the `CANCEL_REQUESTED accepted` reply (Block A step 4). | Booking keeps the durable cancel intent; a repeat `cancel` with the same idempotency key returns the original result. The Workflow re-inquires by the same `captureOperationId` and creates no new capture. | First durable intent wins by commit order; the `CONFIRMED` guard (no cancel intent) now fails, so `CONFIRMED` is never entered on this path. |
+| (b) Inventory `confirmSold` transaction (Block A) | After the Inventory commit, before the `SOLD confirmed` reply (Block A step 9). | Temporal deterministic replay from history; a repeated `confirmSold` is guarded by `reservationId` match against an already-`SOLD` resource and changes nothing. | Exactly one `ALLOCATED → SOLD` transition, fixed before any refund. |
+| (a) Inventory `confirmSold` transaction (Block B) | After the Inventory commit, before the `SOLD confirmed` reply (Block B step 6). | Temporal deterministic replay from history; a repeated `confirmSold` is guarded by `reservationId` match against an already-`SOLD` resource and changes nothing. | Exactly one `ALLOCATED → SOLD` transition, only on a trustworthy capture success. |
+| (b) Ticketing issuance transaction (Block B) | After the Ticketing commit, before the `issuance complete` reply (Block B step 9). | Temporal deterministic replay from history; repeated issuance is idempotent by `ticketIssuanceId`. | Issuance for every order unit happens once; no duplicate active ticket. |
+| (c) Booking `CONFIRMED` transaction (Block B) | After the Booking commit, before the `confirm` exchange (Block B steps 11–12). | Temporal deterministic replay from history; the conditional `CONFIRMED` guard (confirmed capture + `SOLD` + issuance, no cancel intent) was evaluated at the commit, and a repeat confirm against the durable `CONFIRMED` state changes nothing. | `CONFIRMED` is written once; a later `cancel` takes the `START_REFUND` path, not a second confirmation. |
+| (d) Booking `START_REFUND` transaction (Block B) | After the Booking commit, before the `CANCEL_REQUESTED accepted` reply (Block B step 15). | `RefundWorkflow` with `WorkflowId = refund-{bookingId}` and `REJECT_DUPLICATE`; a repeat `cancel` with the same idempotency key returns the original result and starts no second refund workflow. | Exactly one refund workflow; no Signal is sent to the finished Booking Workflow. |
+| (e) Booking `CANCELLED` transaction (Block B) | After the Booking commit, before the `CANCELLED` reply (Block B steps 21–22). | The RefundWorkflow re-checks the durable Booking state by `bookingId`; a repeat mark against an already-`CANCELLED` booking changes nothing. | `CANCELLED` is written only after a successful refund, never on assumption. |
 ## Invariants preserved
 
 - `pay` / `cancel` are recorded in Booking with an idempotency
@@ -315,8 +328,8 @@ for 1.5-11 in `tools/risks_task_map.json`.
   `REQUIRES_ACTION` deadline (`VOID` intent, release by TTL)
   and authorize → capture `VOID` (§3.5.4 stage rules; 1.5-05,
   1.5-07, 1.5-10); expiry vs allocate (1.5-06); unknown-capture
-  reconciliation mechanics (§3.12 / §3.13; 1.5-08); crash
-  recovery at each commit boundary (1.5-16); partial refunds —
+  reconciliation mechanics (§3.12 / §3.13; 1.5-08). Crash
+  recovery at each commit boundary: see [Recovery paths](#recovery-paths); partial refunds —
   not MVP (§4.5); event cancellation (1.5-14). A cancel intent
   committed BEFORE `pay` (pay rejected, no `PAY_REQUESTED`) is
   likewise fenced — covered by the 1.4-03 Concurrent-transition

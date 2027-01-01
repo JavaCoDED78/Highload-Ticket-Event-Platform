@@ -159,10 +159,16 @@ drawn.
 | (a) Booking create | Booking | ONE local transaction: `HOLD_PENDING`, `bookingId`, stable `reservationId` (created and saved BEFORE any Inventory call), request hash, and `START` command in `workflow_command_outbox` (`command_id`, `booking_id`, `workflow_id = bookingId`, `command_type = START`, `seq`, input reference, `status`, `attempt_count`, `next_attempt_at`, `lease_until`, `dispatched_at`, `last_error`). For GA the same transaction also creates `N` `booking_item_units` in `PENDING` (detail belongs to task 1.5-02). | `Note` + `activate`/`deactivate` at message 2. |
 | (b) Dispatch confirmation | Booking (command-record update) | Booking-owned command-record update, NOT a transaction spanning Temporal: the `START` record is marked dispatched/processed only after Temporal confirms (or after `AlreadyStarted` verification); lease/conditional update, per-Booking creation order. No transaction spans the Dispatcher → Temporal call. | `Note` over `Dispatcher` at message 7. |
 
-Recovery after a crash between (a) and (b) is task 1.5-16
-and is **not** drawn here; no recovery path is invented in
-this diagram.
+Recovery paths are documented in [Recovery paths](#recovery-paths) below; no recovery path is drawn in the diagram.
 
+## Recovery paths
+
+General rule: a crash after a local commit leaves the durable record as the recovery source, and the next step is re-driven from that record (Dispatcher lease takeover, Temporal replay from history, relay re-poll, sweeper re-check, or status inquiry); a crash before any commit leaves no durable intent, so the caller safely retries with the same stable identity and no duplicate effect occurs. Sections cited: §3.5.1, §3.5.5.
+
+| Boundary | Crash point | Recovery actor / mechanism | Result / guarantee |
+|---|---|---|---|
+| (a) Booking create | After the Booking commit, before the Dispatcher reads `START` (step 5). | Command Dispatcher reads `workflow_command_outbox` under lease/conditional update; an expired `lease_until` is taken over after restart; the record is marked processed only after Temporal confirms, or after `AlreadyStarted` verification for `WorkflowId = bookingId`. | `reservationId` is durable before any Inventory call; no second `START` and no second business process (`REJECT_DUPLICATE`). A crash before this commit leaves no durable intent, so the client retries `POST /bookings` with the same `Idempotency-Key` and request hash. |
+| (b) Dispatch confirmation | After Temporal starts the Workflow but before the command record is marked dispatched/processed (step 7). | Command Dispatcher re-reads the unmarked record under lease/conditional update and, on `AlreadyStarted`, verifies the existing Workflow and marks the record processed instead of starting a second one. | One Workflow per `bookingId`; the dispatch mark is written only after Temporal confirmation. |
 ## Invariants preserved
 
 - `reservationId` is durably saved in boundary (a) before
@@ -211,8 +217,7 @@ No register entry is mapped for 1.5-03 in
   here.
 - GA `booking_item_units` creation detail: task 1.5-02;
   only the parenthetical in boundary (a) is shown here.
-- Recovery after a crash at each commit boundary: task
-  1.5-16, deferred and not drawn here.
+- Recovery after a crash at each commit boundary: see [Recovery paths](#recovery-paths).
 
 ## Verification
 
