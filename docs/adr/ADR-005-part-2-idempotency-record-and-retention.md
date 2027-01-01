@@ -1,6 +1,6 @@
 # ADR-005 (part 2): Idempotency record fields, `(scope, idempotency_key)` uniqueness, and retention
 
-- **Status:** `PROPOSED`
+- **Status:** `ACCEPTED`
 - **Date:** 2027-01-01
 - **Owner:** `01-domain-system-architect`
 - **Decision owner:** project owner (line-by-line review, 🔍 gate, task 1.6-06)
@@ -566,8 +566,7 @@ task handoff, not claimed here.
 
 ## Approval record
 
-`PROPOSED` — drafted 2027-01-01 for task 1.6-06. Not yet approved.
-The `ACCEPTED` flip requires the project owner's line-by-line review
-(🔍 gate) recorded as a comment on Kanban card `t_035393ba`, followed
-by a separate Orchestrator integration commit; this draft must not be
-marked `ACCEPTED` by the worker.
+`ACCEPTED` — accepted 2027-01-01 after the project owner's line-by-line
+review (🔍 gate), recorded as a comment on Kanban card `t_035393ba`.
+The `ACCEPTED` flip was made in a separate Orchestrator integration
+commit on top of the worker's `PROPOSED` draft.
