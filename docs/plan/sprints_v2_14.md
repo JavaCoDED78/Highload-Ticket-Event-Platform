@@ -108,7 +108,7 @@
 
 - [x] **1.5-01** Диаграмма: покупка Reserved Seating, happy path. *Готово:* все operation ID подписаны.
 - [x] **1.5-02** Диаграмма: покупка GA с созданием `booking_item_units`. *Готово:* показана транзакция создания N units.
-- [ ] **1.5-03** Диаграмма: создание Booking + `workflow_command_outbox` + старт Workflow. *Готово:* отмечены commit boundaries.
+- [x] **1.5-03** Диаграмма: создание Booking + `workflow_command_outbox` + старт Workflow. *Готово:* отмечены commit boundaries.
 - [ ] **1.5-04** Диаграмма: результат Payment через relay → booking inbox → command outbox → Signal. *Готово:* совпадает с разделом 2.5.
 - [ ] **1.5-05** Диаграмма: release раньше hold. *Готово:* результат `RESERVATION_CANCELLED` без retry.
 - [ ] **1.5-06** Диаграмма: гонка expiry vs allocate. *Готово:* ровно один победитель.
