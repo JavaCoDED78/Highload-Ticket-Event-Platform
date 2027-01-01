@@ -79,13 +79,14 @@ any message.
 
 ## Diagram
 
-Two `sequenceDiagram` blocks, one per winner. Each declares
-exactly 4 participants, in order: `Sweeper`, `Workflow`,
-`Inventory`, `Booking`. No other participant is declared or
-auto-created; in particular there is no `Payment`, `PSP`, `Relay`,
-`Dispatcher` or `Client`. Both blocks use an enlarged 18px font
-via the top-level `fontSize` in the `%%{init}%%` directive, as
-the first line, followed by `sequenceDiagram`. Exactly one
+Two `sequenceDiagram` blocks, one per winner. Branch A declares
+exactly 3 participants, in order: `Sweeper`, `Workflow`,
+`Inventory`. Branch B declares exactly 4 participants, in order:
+`Sweeper`, `Workflow`, `Inventory`, `Booking`. No other
+participant is declared or auto-created; in particular there is
+no `Payment`, `PSP`, `Relay`, `Dispatcher` or `Client`. Both
+blocks use an enlarged 18px font via the top-level `fontSize`
+in the `%%{init}%%` directive, as the first line, followed by `sequenceDiagram`. Exactly one
 `allocate` message and exactly one `release` message appear per
 block; exactly one Inventory transition commits per block
 (`HELD -> ALLOCATED` xor `HELD -> AVAILABLE`). `Note` texts carry
@@ -101,7 +102,6 @@ sequenceDiagram
     participant Sweeper
     participant Workflow
     participant Inventory
-    participant Booking
 
     Note over Inventory: Precondition - resource HELD, hold_expires_at <= database_now(), release not yet committed
     Workflow->>Inventory: allocate (reservationId, bookingId)
@@ -253,13 +253,12 @@ results are recorded below.
 
    Observed: `mermaid blocks: 2`; both blocks start with the
    exact init directive `%%{init: {"fontSize": 18}}%%`, second
-   line `sequenceDiagram`; `declared: ['Sweeper', 'Workflow',
-   'Inventory', 'Booking']` in both blocks. Branch A `used:
-   ['Inventory', 'Sweeper', 'Workflow']` — `Booking` is declared
-   but receives no message in Branch A, which stops after the
-   rejected `release` (capture/`SOLD` belong to 1.5-01); no
-   undeclared participant is used. Branch B `used: ['Booking',
-   'Inventory', 'Sweeper', 'Workflow']`. Branch A messages in
+   line `sequenceDiagram`; Branch A `declared: ['Sweeper',
+   'Workflow', 'Inventory']`, `used: ['Inventory', 'Sweeper',
+   'Workflow']` — declared == used. Branch B `declared:
+   ['Sweeper', 'Workflow', 'Inventory', 'Booking']`, `used:
+   ['Booking', 'Inventory', 'Sweeper', 'Workflow']` — declared
+   == used. Branch A messages in
    order: `Workflow->>Inventory: allocate (reservationId,
    bookingId)`, `Inventory-->>Workflow: allocated
    (reservationId)`, `Sweeper->>Inventory: release
@@ -282,7 +281,7 @@ results are recorded below.
    (Branch A) and `[90, 104, 74, 89]` (Branch B), all `<= 140`.
    `Message order rows Branch A: 7`; `Message order rows Branch
    B: 10`; `Commit boundaries rows: 3`; `RESULT: PASS`. Kroki:
-   `Kroki block 1: HTTP 200, bytes=27638, has <svg: True`;
+   `Kroki block 1: HTTP 200, bytes=26548, has <svg: True`;
    `Kroki block 2: HTTP 200, bytes=30097, has <svg: True`;
    `KROKI: PASS`; exit `0`.
 
