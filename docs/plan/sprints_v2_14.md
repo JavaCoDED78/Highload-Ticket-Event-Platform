@@ -128,7 +128,7 @@
 *Зависит от: 1.3, 1.4, 1.5 · задач: 6*
 
 - [x] **1.6-01** 🔍 ADR-001: source of truth, module ownership, схемы PostgreSQL включая `fraud` и `operations`. *Готово:* статус Accepted.
-- [ ] **1.6-02** 🔍 ADR-002: Reserved Seating и GA, quantity/unit model. *Готово:* Accepted.
+- [x] **1.6-02** 🔍 ADR-002: Reserved Seating и GA, quantity/unit model. *Готово:* Accepted.
 - [ ] **1.6-03** 🔍 ADR-003: Modular Monolith, роли API/Worker, критерии extraction. *Готово:* критерии измеримы.
 - [ ] **1.6-04** 🔍 ADR-004: authorize/capture, 3-D Secure, неизвестный результат. *Готово:* таблица «исход → действие».
 - [ ] **1.6-05** 🔍 ADR-005: три уровня идемпотентности (HTTP, Workflow commands, внешние эффекты). *Готово:* Accepted.
