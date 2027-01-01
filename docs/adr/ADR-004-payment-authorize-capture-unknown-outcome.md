@@ -1,6 +1,6 @@
 # ADR-004: Payment authorize/capture, 3-D Secure, and unknown operation outcome
 
-- **Status:** `PROPOSED`
+- **Status:** `ACCEPTED`
 - **Date:** 2027-01-01
 - **Owner:** `01-domain-system-architect`
 - **Decision owner:** project owner (line-by-line review, 🔍 gate, task 1.6-04)
@@ -612,7 +612,7 @@ in the task handoff, not claimed here.
 
 ## Approval record
 
-`PROPOSED` — not yet approved. Approval requires the project
-owner's line-by-line review (🔍 gate, task 1.6-04) recorded as
-a Kanban card comment; the `ACCEPTED` flip is made in a
-separate Orchestrator integration commit after that approval.
+`ACCEPTED` — approved by the project owner after line-by-line
+review (🔍 gate, task 1.6-04), recorded 2027-01-01 on Kanban
+card `t_a157babc`. The flip from `PROPOSED` was made in a
+separate Orchestrator integration commit after the approval.
