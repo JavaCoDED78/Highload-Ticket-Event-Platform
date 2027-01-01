@@ -210,6 +210,14 @@ records, not transactions spanning messages.
 | (a) Inventory release transaction | B | Inventory | ONE local transaction: conditional update `HELD -> AVAILABLE` on still-`HELD`, `reservationId` match and `hold_expires_at <= database_now()` | `Note` over `Inventory` at Branch B step 5. |
 | (b) Booking `EXPIRED` transaction | B | Booking | ONE local transaction: Booking → `EXPIRED` after confirmed release, `VOID` intent preserved | `Note` over `Booking` at Branch B step 9. |
 
+## Recovery paths
+
+General rule: a crash after a local commit leaves the durable record as the recovery source, and the next step is re-driven from that record (Dispatcher lease takeover, Temporal replay from history, relay re-poll, sweeper re-check, or status inquiry); a crash before any commit leaves no durable intent, so the caller safely retries with the same stable identity and no duplicate effect occurs. Sections cited: §3.4.4, §3.12, §4.4.1, §3.5.5.
+
+| Boundary | Crash point | Recovery actor / mechanism | Result / guarantee |
+|---|---|---|---|
+| (a) Inventory release transaction (Branch B) | After the Inventory commit, before the `released` reply reaches the Sweeper (Branch B step 6). | The Workflow queries the reservation state by `reservationId` (Branch B step 7) and acts only on the confirmed release; a repeated sweeper `release` fails the still-`HELD` guard. Payment releases nothing on assumption while the authorize outcome is `UNKNOWN`. | Exactly one `HELD → AVAILABLE` transition, by TTL-driven conditional release only; no release on assumption. |
+| (b) Booking `EXPIRED` transaction (Branch B) | After the Booking commit, before `getOperationStatus` resolves the authorize (Branch B step 10). | Payment status inquiry by `authorizeOperationId` (or a verified webhook) is the source of truth; a late `SUCCEEDED` is followed by `void` with a distinct `voidOperationId`, never by a re-hold. | `EXPIRED` is written only after a confirmed release, the `VOID` intent is preserved, and no `CONFIRMED` is issued for the released hold. |
 ## Invariants preserved
 
 - Unknown outcome is not failure: a lost response after
@@ -255,8 +263,8 @@ for 1.5-07 in `tools/risks_task_map.json`.
   §3.6.1/§4.4.1 only.
 - Fenced to sibling tasks, not drawn here: unknown capture
   (1.5-08), 3-D Secure / challenge after expiry (1.5-09,
-  1.5-10), cancel arbitration (1.5-11), recovery paths after
-  a crash at each commit (1.5-16 — named deferral only).
+  1.5-10), cancel arbitration (1.5-11). Recovery paths after a crash
+  at each commit: see [Recovery paths](#recovery-paths).
 - Beyond those fences, **none deferred**: no new deferral is
   introduced by this diagram.
 

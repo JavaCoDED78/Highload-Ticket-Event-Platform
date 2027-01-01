@@ -193,6 +193,15 @@ exactly 2.
 | (a) Ticketing annulment transaction | B | Ticketing | ONE local transaction: atomically verify no ticket of the order is `USED`, then `ISSUED -> CANCELLED` BEFORE the refund (§4.5) | `Note` over `Ticketing` at Block B step 3. |
 | (b) Ticketing refunded transaction | B | Ticketing | ONE local transaction: `CANCELLED -> REFUNDED` after successful refund only (§4.5, §5.4) | `Note` over `Ticketing` at Block B step 7. |
 
+## Recovery paths
+
+General rule: a crash after a local commit leaves the durable record as the recovery source, and the next step is re-driven from that record (Dispatcher lease takeover, Temporal replay from history, relay re-poll, sweeper re-check, or status inquiry); a crash before any commit leaves no durable intent, so the caller safely retries with the same stable identity and no duplicate effect occurs. Sections cited: §4.5, §4.6, §3.5.5.
+
+| Boundary | Crash point | Recovery actor / mechanism | Result / guarantee |
+|---|---|---|---|
+| (a) Ticketing validation transaction (Block A) | After the Ticketing commit, before the `ACCEPTED` reply (Block A step 4). | Ticketing serves the durable `USED` state; a repeated `validate` for the same `ticketId` is refused (`ALREADY_USED` / domain refusal) and the annulment guard (no ticket of the order `USED`) fails. | Exactly one `ISSUED → USED` transition; `ACCEPTED` only to the winner and no automatic refund of a used ticket. |
+| (a) Ticketing annulment transaction (Block B) | After the Ticketing commit, before the `tickets cancelled` reply (Block B step 4). | Ticketing serves the durable `CANCELLED` state; a repeated check-and-cancel finds the tickets already `CANCELLED` and changes nothing, and the validation guard (`ISSUED`) fails. | Exactly one `ISSUED → CANCELLED` transition, before the refund; no second annulment effect. |
+| (b) Ticketing refunded transaction (Block B) | After the Ticketing commit, before the late `validate` (Block B step 8). | Ticketing serves the durable `REFUNDED` state; a repeated `validate` is refused and never returns `ACCEPTED`. | `CANCELLED → REFUNDED` is written only after a successful refund; no ticket is validated after annulment. |
 ## Invariants preserved
 
 - Exactly one transition out of `ISSUED` per race: whichever
@@ -245,8 +254,8 @@ for 1.5-12 in `tools/risks_task_map.json`.
   implementation.
 - Fenced to sibling tasks, not drawn here: two scanners
   validating the same ticket (1.5-15); event cancellation
-  (1.5-14); partial refunds — not MVP (§4.5); crash recovery
-  at each commit boundary (1.5-16); unknown/failed refund
+  (1.5-14); partial refunds — not MVP (§4.5). Crash recovery at
+  each commit boundary: see [Recovery paths](#recovery-paths); unknown/failed refund
   outcome — the ticket stays `CANCELLED` and the resource
   stays unavailable until the case resolves (§4.5). No
   messages are invented for these fences.

@@ -225,6 +225,13 @@ return (step 10) write nothing. No other state
 transition is committed in this diagram; Workflow
 still waits for Payment at step 16.
 
+## Recovery paths
+
+General rule: a crash after a local commit leaves the durable record as the recovery source, and the next step is re-driven from that record (Dispatcher lease takeover, Temporal replay from history, relay re-poll, sweeper re-check, or status inquiry); a crash before any commit leaves no durable intent, so the caller safely retries with the same stable identity and no duplicate effect occurs. Sections cited: §3.5.2, §3.5.3, §3.6.1, §3.6.2.
+
+| Boundary | Crash point | Recovery actor / mechanism | Result / guarantee |
+|---|---|---|---|
+| (a) Payment `REQUIRES_ACTION` transaction | After the Payment commit, before the status reads (steps 5–8). | Payment serves the stored `REQUIRES_ACTION` state and `actionUrl` from its durable record; `getPaymentStatus` returns the stored state only and does not query the PSP. The Workflow keeps waiting for Payment; only a verified webhook or a server-to-server status inquiry by `authorizeOperationId` can resolve the operation. | The browser return (step 10) writes nothing and creates no new authorize; the Booking is not `CONFIRMED` and the hold stays `HELD` until a trustworthy result. |
 ## Invariants preserved
 
 - The browser return is not proof of successful

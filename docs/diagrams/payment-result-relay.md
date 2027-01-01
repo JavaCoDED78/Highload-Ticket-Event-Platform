@@ -150,10 +150,17 @@ drawn.
 | (b) Booking inbox + command outbox | Booking | ONE local transaction: inbox insert by `eventId` with unique constraint (duplicate `eventId` = no repeated effect) plus the `PAYMENT_RESULT` command in `workflow_command_outbox` (`command_id`, `booking_id`, `workflow_id = bookingId`, `command_type = PAYMENT_RESULT`, per-Booking sequence number, input reference, `status`, `attempt_count`, `next_attempt_at`, `lease_until`, `dispatched_at`, `last_error`). | `Note` + `activate`/`deactivate` at message 4. |
 | (c) Dispatch confirmation | Booking (command-record update) | Booking-owned command-record update, NOT a transaction spanning Temporal: the `PAYMENT_RESULT` record is marked dispatched/processed only after Temporal confirms; the Workflow drops a duplicate Signal by `command_id`; lease/conditional update, per-Booking creation order. No transaction spans the Dispatcher → Temporal call. | `Note` over `Dispatcher` at message 7. |
 
-Recovery after a crash between (a), (b) and (c) is task
-1.5-16 and is **not** drawn here; no recovery path is
-invented in this diagram.
+Recovery paths are documented in [Recovery paths](#recovery-paths) below; no recovery path is drawn in the diagram.
 
+## Recovery paths
+
+General rule: a crash after a local commit leaves the durable record as the recovery source, and the next step is re-driven from that record (Dispatcher lease takeover, Temporal replay from history, relay re-poll, sweeper re-check, or status inquiry); a crash before any commit leaves no durable intent, so the caller safely retries with the same stable identity and no duplicate effect occurs. Sections cited: §3.5.1, §3.5.5, §2.5.
+
+| Boundary | Crash point | Recovery actor / mechanism | Result / guarantee |
+|---|---|---|---|
+| (a) Payment state change + outbox event | After the Payment commit, before the Relay polls `outbox_events` (step 2). | Relay re-polls Payment `outbox_events` with `FOR UPDATE SKIP LOCKED` until it delivers the event by `eventId`. | The state change and its outbox event survive together; the event is not lost and is not duplicated by re-polling. |
+| (b) Booking inbox + command outbox | After the Booking commit, before the Dispatcher reads `PAYMENT_RESULT` (step 5). | Command Dispatcher lease/conditional update with expired-`lease_until` takeover after restart; the Booking inbox unique constraint on `eventId` rejects a duplicate delivery before any second command is created. | One inbox record and one `PAYMENT_RESULT` command per `eventId`; no repeated effect. |
+| (c) Dispatch confirmation | After the Dispatcher signals the Workflow but before the record is marked dispatched/processed (step 7). | Command Dispatcher re-reads the unmarked record under lease/conditional update and re-signals; the Workflow drops a repeated Signal by `command_id`. | The record is marked processed only after Temporal confirms; no second `PAYMENT_RESULT` effect. |
 ## Invariants preserved
 
 - No `Payment → Booking` dependency: the return path is
@@ -198,8 +205,8 @@ for 1.5-04 in `tools/risks_task_map.json`.
   metrics or alerts are drawn here.
 - Fenced to sibling tasks, not drawn here: happy path
   (1.5-01 / 1.5-02), `START` (1.5-03), races / unknown
-  outcomes / 3-D Secure (1.5-05 … 1.5-09), recovery
-  (1.5-16). What the Workflow does with `PAYMENT_RESULT`
+  outcomes / 3-D Secure (1.5-05 … 1.5-09). Recovery paths are
+  documented in [Recovery paths](#recovery-paths). What the Workflow does with `PAYMENT_RESULT`
   belongs to the sibling tasks.
 - Beyond those fences, **none deferred**: no new
   deferral is introduced by this diagram.

@@ -194,6 +194,15 @@ step 6) creates no new effect operation.
 | (b) Inventory creates inventory | A, B | Inventory | ONE local transaction: create inventory idempotently by `(eventId, version)`, including ticket-type quotas; result stored (§4.7 step 3, §3.4.6) | `Note` over `Inventory` at Block A step 8 and Block B step 5. |
 | (c) Catalog sets `ON_SALE` | A, B | Catalog | ONE local transaction: `PUBLISHING → ON_SALE`, only after Inventory confirmation (§4.7 step 4, §3.3) | `Note` over `Catalog` at Block A step 10 and Block B step 9. |
 
+## Recovery paths
+
+General rule: a crash after a local commit leaves the durable record as the recovery source, and the next step is re-driven from that record (Dispatcher lease takeover, Temporal replay from history, relay re-poll, sweeper re-check, or status inquiry); a crash before any commit leaves no durable intent, so the caller safely retries with the same stable identity and no duplicate effect occurs. Sections cited: §4.7, §3.4.6, §3.3.
+
+| Boundary | Crash point | Recovery actor / mechanism | Result / guarantee |
+|---|---|---|---|
+| (a) Catalog sets `PUBLISHING` | After the Catalog commit, before `publish` reaches Inventory (step 4). | Catalog re-issues `publish` with the same key `(eventId, version)` and identical payload; Catalog stays in `PUBLISHING` across the retry and does not regress to `DRAFT`. | Exactly one `DRAFT → PUBLISHING` transition; a crash before this commit leaves the event `DRAFT` with no durable intent, so the organizer retries `start publication`. |
+| (b) Inventory creates inventory | After the Inventory commit, before the confirmation reaches Catalog (Block A step 9, Block B step 8). | Catalog retries `publish` with the same key `(eventId, version)` and identical payload; Inventory returns the original stored result for the key and creates nothing second. | Exactly one inventory-creation effect; `ON_SALE` is written only after the confirmation, never on assumption. |
+| (c) Catalog sets `ON_SALE` | After the Catalog commit, before any further organizer action. | A retry `publish` with the same key returns the original stored result; Catalog serves the durable `ON_SALE` state and does not regress. | `ON_SALE` is written once, only after Inventory confirmation; a different `version` is a different command, not a retry. |
 ## Invariants preserved
 
 - Exactly two publish commands per block, both carrying
@@ -241,8 +250,8 @@ opened by this file.
   quota increase/decrease and new offer price version
   (§3.4.6 other bullets); close-sales / `SALES_CLOSED`
   and `CANCELLED` from `PUBLISHING` (§3.3, §3.4.4.1);
-  recovery after a crash at each commit boundary
-  (1.5-16). No messages are invented for these fences.
+  recovery after a crash at each commit boundary: see
+  [Recovery paths](#recovery-paths). No messages are invented for these fences.
 
 ## Verification
 

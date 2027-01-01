@@ -337,6 +337,17 @@ unit. No checkpoint store schema is invented beyond
 | 3 — compensation unit after refund success | Cancellation progress/checkpoint record (one row per compensation unit) | Refund success for that unit's `bookingId` | Skips the unit entirely: no second `START_REFUND` or refund for that unit (Block B step 6). |
 | 4 — completion (all units checkpointed) | Cancellation progress/checkpoint record | Every compensation unit checkpointed | Nothing left to redo; only outbox notifications and operator visibility remain (§4.8 step 5). |
 
+## Recovery paths
+
+General rule: a crash after a local commit leaves the durable record as the recovery source, and the next step is re-driven from that record (Dispatcher lease takeover, Temporal replay from history, relay re-poll, sweeper re-check, or status inquiry); a crash before any commit leaves no durable intent, so the caller safely retries with the same stable identity and no duplicate effect occurs. Sections cited: §4.8, §3.5.4, §4.5, §3.4.4.1.
+
+| Boundary | Crash point | Recovery actor / mechanism | Result / guarantee |
+|---|---|---|---|
+| (a) Catalog records `CANCELLED` | After the Catalog commit (Checkpoint 1), before `close sales` reaches Inventory (Block A step 6). | A repeat `cancel event` with the same cancel idempotency key returns the original result; resumption starts from the durable `CANCELLED` record and does not redo the transition. | Exactly one `CANCELLED` transition; a crash before this commit leaves no durable cancellation, so the organizer retries with the same key. |
+| (b) Inventory closes sales | After the Inventory commit (Checkpoint 2), before `start cancellation` reaches the CancellationWorkflow (Block A step 11). | Resumption reads the checkpoints first and skips the sales close: sales are already closed, Inventory is not touched, and new hold/allocate stays rejected. | Exactly one sales-close transition; `ALLOCATED` is untouched and no release happens on an unknown payment result. |
+| (c) Booking records refund start | After the Booking commit, before the `RefundWorkflow` runs (Block A step 17). | `RefundWorkflow` with `WorkflowId = refund-{bookingId}` and `REJECT_DUPLICATE`; resumption starts only unfinished compensation units and reuses the same stable `refundOperationId` for a unit. | Exactly one `START_REFUND` per unit; no second refund workflow for a started unit. |
+| (d) Ticketing annuls tickets | After the Ticketing commit, before `refund` reaches Payment (Block A step 22). | Ticketing serves the durable `CANCELLED` state; a repeated check-and-cancel changes nothing, and the refund proceeds only after annulment. | Exactly one annulment per unit, before the refund; a `USED` ticket blocks automatic refund (OPEN — OQ-06). |
+| (e) Payment records refund success | After the Payment commit, before Checkpoint 3 is recorded for the unit (Block A step 29). | The checkpoint is written only after the refund success; resumption reads checkpoints first and skips checkpointed units entirely, so no second `START_REFUND` or refund is issued for them. | Exactly one successful refund per unit; tickets become `REFUNDED` only after this success. |
 ## Invariants preserved
 
 - `CANCELLED` is the only terminal event state; the
@@ -399,7 +410,7 @@ only; their owners and closing gates are in
 - Fenced to sibling tasks, not drawn here: per-order
   authorize/capture arbitration detail (1.5-11);
   recovery after a crash at each commit beyond
-  checkpoint resume (1.5-16); partial refunds (not MVP,
+  checkpoint resume: see [Recovery paths](#recovery-paths); partial refunds (not MVP,
   §4.5); the refund protocol at the PSP boundary (only
   the parallelism limit is noted). No messages are
   invented for these fences.

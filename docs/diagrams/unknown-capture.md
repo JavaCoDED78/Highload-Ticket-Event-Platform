@@ -311,6 +311,15 @@ spanning messages.
 Block A draws exactly two commit boundaries; Block B
 draws exactly one.
 
+## Recovery paths
+
+General rule: a crash after a local commit leaves the durable record as the recovery source, and the next step is re-driven from that record (Dispatcher lease takeover, Temporal replay from history, relay re-poll, sweeper re-check, or status inquiry); a crash before any commit leaves no durable intent, so the caller safely retries with the same stable identity and no duplicate effect occurs. Sections cited: §3.12, §4.4.2, §3.5.5.
+
+| Boundary | Crash point | Recovery actor / mechanism | Result / guarantee |
+|---|---|---|---|
+| (a) Inventory `confirmSold` transaction (Block A) | After the Inventory commit, before the `sold` reply reaches the Workflow (Block A step 9). | Temporal deterministic replay from history; a repeated `confirmSold` is guarded by `reservationId` match against an already-`SOLD` resource and changes nothing. | Exactly one `ALLOCATED → SOLD` transition, only on a trustworthy (inquiry/webhook) capture success. |
+| (b) Ticketing issuance transaction (Block A) | After the Ticketing commit, before the `issued` reply reaches the Workflow (Block A step 12). | Temporal deterministic replay from history; a repeated `issueTickets` is idempotent by `ticketIssuanceId`. | At most one active ticket per unit; `CONFIRMED` only after `SOLD` and issuance. |
+| (a) Inventory `release` transaction (Block B) | After the Inventory commit, before the `released` reply reaches the Workflow (Block B step 9). | Temporal deterministic replay from history; a repeated `release` is guarded by `reservationId` match against an already-released resource and changes nothing. | Exactly one `ALLOCATED → AVAILABLE` transition, only after a definitive (trustworthy) refusal; while the outcome is `UNKNOWN` the resource stays `ALLOCATED` and reconciliation (§3.12) repeats the check. |
 ## Invariants preserved
 
 - Unknown outcome is not failure: a lost response after
@@ -364,8 +373,8 @@ entry is mapped for 1.5-08 in `tools/risks_task_map.json`
 - Fenced to sibling tasks, not drawn here: unknown
   authorize (1.5-07), 3-D Secure / challenge after
   expiry (1.5-09, 1.5-10), cancel/capture race
-  (1.5-11), crash recovery at each commit boundary
-  (1.5-16 — named deferral only).
+  (1.5-11). Crash recovery at each commit boundary: see
+  [Recovery paths](#recovery-paths).
 - Beyond those fences, **none deferred**: no new
   deferral is introduced by this diagram.
 
