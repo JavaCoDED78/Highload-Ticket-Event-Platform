@@ -1,6 +1,6 @@
 # ADR-005: Unified idempotency contract — HTTP, Workflow commands, and external effects
 
-- **Status:** `PROPOSED`
+- **Status:** `ACCEPTED`
 - **Date:** 2027-01-01
 - **Owner:** `01-domain-system-architect`
 - **Decision owner:** project owner (line-by-line review, 🔍 gate, task 1.6-05)
@@ -621,9 +621,7 @@ in the task handoff, not claimed here.
 
 ## Approval record
 
-`PROPOSED` — not yet approved. Acceptance requires the
-project owner's line-by-line review (🔍 gate, task 1.6-05)
-recorded on Kanban card `t_e6bf1cc0`. The flip from
-`PROPOSED` to `ACCEPTED` is made in a separate Orchestrator
-integration commit after that approval; this draft must not be
-treated as accepted before then.
+`ACCEPTED` — approved by the project owner after line-by-line
+review (🔍 gate, task 1.6-05), recorded 2027-01-01 on Kanban
+card `t_e6bf1cc0`. The flip from `PROPOSED` was made in a
+separate Orchestrator integration commit after the approval.
