@@ -1,0 +1,560 @@
+openapi: 3.1.0
+info:
+  title: Inventory API
+  version: 0.1.0
+  description: >-
+    DRAFT contract for the Inventory bounded context. This specification
+    is not implemented: it defines the intended external REST contract
+    for review only and is not evidence that any endpoint exists.
+    External REST exposes only read and organizer operations. Reserve,
+    hold, allocate, and release are internal commands executed by the
+    Booking Workflow against Inventory and are NOT exposed in this
+    contract. Publication and initialization are internal
+    Catalog-to-Inventory commands; prices and offers belong to Catalog
+    and do not appear here. This contract has no money fields: quota
+    changes carry counts only, and floating-point amounts are never
+    used. Paths have no version prefix in this draft; aggregation of
+    per-context OpenAPI fragments and versioning are deferred. All
+    operations are synchronous: write operations return 200 with the
+    resulting representation. The Error schema is generic only (HTTP
+    status and message); domain error codes are deferred to task
+    1.7-06 and are not defined here.
+tags:
+  - name: Availability
+    description: Read-only availability and quota state.
+  - name: Quotas
+    description: Organizer operations on General Admission quotas.
+  - name: Seats
+    description: Reserved Seating read and administrative block operations.
+  - name: Sales
+    description: Organizer operation to close sales for an event.
+servers:
+  - url: /
+    description: DRAFT contract only; no implementation is served here.
+paths:
+  /events/{eventId}/availability:
+    get:
+      tags:
+        - Availability
+      operationId: getAvailability
+      security: []
+      summary: Get availability for an event
+      description: >-
+        Returns the sales state of the event and one General Admission
+        counter block per ticket type. For each (eventId, ticketTypeId)
+        pair: available + held + allocated + sold + blocked =
+        totalCapacity, and every counter is non-negative. A
+        stale/expired-but-unreleased hold still counts as held: a TTL
+        expiry alone never changes the counters. Public operation; no
+        authentication required.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+      responses:
+        '200':
+          description: Availability for the event.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Availability'
+        '404':
+          description: Event not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /events/{eventId}/ticket-types/{ticketTypeId}/quota:
+    get:
+      tags:
+        - Quotas
+      operationId: getTicketTypeQuota
+      security: []
+      summary: Get the GA counter block for one ticket type
+      description: >-
+        Returns the General Admission counter block for one
+        (eventId, ticketTypeId) pair: available + held + allocated +
+        sold + blocked = totalCapacity, and every counter is
+        non-negative. A stale/expired-but-unreleased hold still counts
+        as held: a TTL expiry alone never changes the counters. Public
+        operation; no authentication required.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+        - $ref: '#/components/parameters/TicketTypeId'
+      responses:
+        '200':
+          description: GA counter block for the ticket type.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TicketTypeQuota'
+        '404':
+          description: Event or ticket type not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      tags:
+        - Quotas
+      operationId: changeQuota
+      summary: Change the GA quota for one ticket type
+      description: >-
+        Changes the General Admission quota for one (eventId,
+        ticketTypeId) pair. An increase adds available positions. A
+        decrease touches only AVAILABLE and is rejected with 409 if
+        newTotalCapacity is below HELD + ALLOCATED + SOLD + BLOCKED.
+        Resource-level owner check: the organizer may modify only
+        their own events; a non-owner receives 403. Idempotency: the
+        Idempotency-Key header is required. The same key with the same
+        payload returns the original result; the same key with a
+        different payload returns 409.
+      security:
+        - oauth2:
+            - inventory:write
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+        - $ref: '#/components/parameters/TicketTypeId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeQuotaRequest'
+      responses:
+        '200':
+          description: Updated GA counter block for the ticket type.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TicketTypeQuota'
+        '400':
+          description: Invalid request body.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Caller is not the owner of the event.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Event or ticket type not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: >-
+            Decrease below HELD + ALLOCATED + SOLD + BLOCKED, or
+            Idempotency-Key was already used with a different payload.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /events/{eventId}/seats/{seatId}:
+    get:
+      tags:
+        - Seats
+      operationId: getSeatInventory
+      security: []
+      summary: Get one Reserved Seating seat
+      description: >-
+        Returns one Reserved Seating seat for the event. reservationId
+        and holdExpiresAt are present only when the seat status is
+        HELD. Public operation; no authentication required.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+        - $ref: '#/components/parameters/SeatId'
+      responses:
+        '200':
+          description: The requested seat.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SeatInventory'
+        '404':
+          description: Event or seat not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /events/{eventId}/seats/{seatId}/block:
+    post:
+      tags:
+        - Seats
+      operationId: blockSeat
+      summary: Block a seat (administrative)
+      description: >-
+        Administrative AVAILABLE to BLOCKED transition only; any other
+        current status returns 409. The business-rule guards for this
+        transition are OPEN - OQ-14 (docs/architecture/risks.md); no
+        additional guards are defined in this draft. Resource-level
+        owner check: the organizer may modify only their own events; a
+        non-owner receives 403. Idempotency: the Idempotency-Key header
+        is required. The same key with the same payload returns the
+        original result; the same key with a different payload returns
+        409.
+      security:
+        - oauth2:
+            - inventory:write
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+        - $ref: '#/components/parameters/SeatId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: The seat, now BLOCKED.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SeatInventory'
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Caller is not the owner of the event.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Event or seat not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: >-
+            Seat is not AVAILABLE, or Idempotency-Key was already used
+            with a different payload.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /events/{eventId}/seats/{seatId}/unblock:
+    post:
+      tags:
+        - Seats
+      operationId: unblockSeat
+      summary: Unblock a seat (administrative)
+      description: >-
+        Administrative BLOCKED to AVAILABLE transition only; any other
+        current status returns 409. The business-rule guards for this
+        transition are OPEN - OQ-14 (docs/architecture/risks.md); no
+        additional guards are defined in this draft. Resource-level
+        owner check: the organizer may modify only their own events; a
+        non-owner receives 403. Idempotency: the Idempotency-Key header
+        is required. The same key with the same payload returns the
+        original result; the same key with a different payload returns
+        409.
+      security:
+        - oauth2:
+            - inventory:write
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+        - $ref: '#/components/parameters/SeatId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: The seat, now AVAILABLE.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SeatInventory'
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Caller is not the owner of the event.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Event or seat not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: >-
+            Seat is not BLOCKED, or Idempotency-Key was already used
+            with a different payload.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /events/{eventId}/sales/close:
+    post:
+      tags:
+        - Sales
+      operationId: closeSales
+      summary: Close sales for an event
+      description: >-
+        Closes sales for the event. The sales-state change itself is
+        atomic and synchronous: this operation returns 200 with the
+        resulting SalesState. New hold/allocate operations are rejected
+        after close. Active HELD resources are released only via
+        internal idempotent sweeper/commands, not by this response.
+        ALLOCATED is never auto-released on an unknown capture result.
+        Resource-level owner check: the organizer may modify only
+        their own events; a non-owner receives 403. Idempotency: the
+        Idempotency-Key header is required. The same key with the same
+        payload returns the original result; the same key with a
+        different payload returns 409.
+      security:
+        - oauth2:
+            - inventory:write
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Sales closed for the event.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SalesState'
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Caller is not the owner of the event.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Event not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: >-
+            Sales are already closed, or Idempotency-Key was already
+            used with a different payload.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+components:
+  securitySchemes:
+    oauth2:
+      type: oauth2
+      description: >-
+        OAuth2 bearer JWT access token. Write operations require the
+        inventory:write scope. A scope alone is not sufficient:
+        resource-level owner checks are enforced per operation.
+      flows:
+        authorizationCode:
+          authorizationUrl: 'https://auth.example.invalid/oauth2/authorize'
+          tokenUrl: 'https://auth.example.invalid/oauth2/token'
+          scopes:
+            inventory:write: Change GA quotas, close sales, and administratively block or unblock seats for events owned by the organizer.
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: >-
+        Idempotency key for the mutating operation. The same key with
+        the same payload returns the original result; the same key
+        with a different payload returns 409.
+      schema:
+        type: string
+        minLength: 1
+    EventId:
+      name: eventId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    TicketTypeId:
+      name: ticketTypeId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    SeatId:
+      name: seatId
+      in: path
+      required: true
+      schema:
+        type: string
+  schemas:
+    Availability:
+      type: object
+      description: >-
+        Availability for an event (DTO, not a persistence entity):
+        the event sales state and one GA counter block per ticket
+        type.
+      required:
+        - eventId
+        - salesState
+        - ticketTypes
+      properties:
+        eventId:
+          type: string
+          format: uuid
+        salesState:
+          $ref: '#/components/schemas/SalesState'
+        ticketTypes:
+          type: array
+          items:
+            $ref: '#/components/schemas/TicketTypeQuota'
+    TicketTypeQuota:
+      type: object
+      description: >-
+        General Admission counter block for one (eventId, ticketTypeId)
+        pair (DTO, not a persistence entity). Invariant:
+        available + held + allocated + sold + blocked = totalCapacity,
+        all counters non-negative. A stale/expired-but-unreleased hold
+        still counts as held: a TTL expiry alone never changes the
+        counters.
+      required:
+        - eventId
+        - ticketTypeId
+        - available
+        - held
+        - allocated
+        - sold
+        - blocked
+        - totalCapacity
+      properties:
+        eventId:
+          type: string
+          format: uuid
+        ticketTypeId:
+          type: string
+          format: uuid
+        available:
+          type: integer
+          minimum: 0
+        held:
+          type: integer
+          minimum: 0
+        allocated:
+          type: integer
+          minimum: 0
+        sold:
+          type: integer
+          minimum: 0
+        blocked:
+          type: integer
+          minimum: 0
+        totalCapacity:
+          type: integer
+          minimum: 0
+    SeatInventory:
+      type: object
+      description: >-
+        Reserved Seating seat state (DTO, not a persistence entity).
+        reservationId and holdExpiresAt are present only when the
+        seat status is HELD.
+      required:
+        - eventId
+        - seatId
+        - status
+      properties:
+        eventId:
+          type: string
+          format: uuid
+        seatId:
+          type: string
+        status:
+          type: string
+          enum:
+            - AVAILABLE
+            - HELD
+            - ALLOCATED
+            - SOLD
+            - BLOCKED
+        reservationId:
+          type:
+            - string
+            - 'null'
+          format: uuid
+          description: Present only when status is HELD.
+        holdExpiresAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+          description: Present only when status is HELD.
+        version:
+          type: integer
+          minimum: 0
+    SalesState:
+      type: object
+      description: >-
+        Sales state of an event (DTO, not a persistence entity).
+        PIN DECISION: only ON_SALE and SALES_CLOSED are exposed here;
+        Inventory exists only after publication, and the full event
+        lifecycle (DRAFT, PUBLISHING, CANCELLED) belongs to Catalog.
+      required:
+        - eventId
+        - status
+        - version
+      properties:
+        eventId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+            - ON_SALE
+            - SALES_CLOSED
+        version:
+          type: integer
+          minimum: 0
+          description: Publication version of the event.
+    ChangeQuotaRequest:
+      type: object
+      description: >-
+        Request to change the GA quota for one (eventId, ticketTypeId)
+        pair. Counts only; this contract has no money fields.
+      required:
+        - newTotalCapacity
+      properties:
+        newTotalCapacity:
+          type: integer
+          minimum: 0
+          description: >-
+            New total capacity. An increase adds available positions;
+            a decrease touches only AVAILABLE and is rejected with 409
+            if below HELD + ALLOCATED + SOLD + BLOCKED.
+    Error:
+      type: object
+      description: >-
+        Generic error representation (HTTP status and message only).
+        Domain error codes are deferred to task 1.7-06 and are not
+        defined in this draft.
+      required:
+        - status
+        - message
+      properties:
+        status:
+          type: integer
+          description: HTTP status code.
+        message:
+          type: string
