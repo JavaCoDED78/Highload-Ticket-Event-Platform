@@ -1,6 +1,6 @@
 # ADR-002: Reserved Seating and General Admission, quantity/unit model
 
-- **Status:** `PROPOSED`
+- **Status:** `ACCEPTED`
 - **Date:** 2027-01-01
 - **Owner:** `01-domain-system-architect`
 - **Decision owner:** project owner (line-by-line review, 🔍 gate, task 1.6-02)
@@ -572,9 +572,8 @@ in the task handoff, not claimed here.
 
 ## Approval record
 
-`PROPOSED`. Not approved yet. Acceptance requires the project
-owner's line-by-line review of the diff (🔍 gate, task 1.6-02,
-Kanban card `t_35ee7d68`); the `ACCEPTED` flip is recorded as
-a separate Orchestrator integration commit after the approval
-is recorded on the card. No approval is claimed by this
-draft.
+Accepted by the project owner on 2027-01-01 after line-by-line review of
+the diff (🔍 gate, task 1.6-02, Kanban card `t_35ee7d68`). The
+Orchestrator verified the diff and evidence independently before the
+owner review; the `ACCEPTED` flip was recorded as a separate
+integration commit after the approval was recorded on the card.
