@@ -138,7 +138,7 @@
 
 *Зависит от: 1.6 · задач: 13*
 
-- [ ] **1.7-01** Черновик OpenAPI `catalog`. *Готово:* проходит OpenAPI-линтер.
+- [x] **1.7-01** Черновик OpenAPI `catalog`. *Готово:* проходит OpenAPI-линтер.
 - [ ] **1.7-02** Черновик OpenAPI `inventory` (операции организатора и read). *Готово:* проходит линтер, reserve наружу не выставлен.
 - [ ] **1.7-03** Черновик OpenAPI `booking` (create, get, pay, cancel). *Готово:* `202`, `statusUrl`, `Idempotency-Key`.
 - [ ] **1.7-04** Черновик OpenAPI `payment` (get, webhook). *Готово:* webhook принимает сырое тело.

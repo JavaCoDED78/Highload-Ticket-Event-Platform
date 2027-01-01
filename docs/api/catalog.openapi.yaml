@@ -1,0 +1,946 @@
+openapi: 3.1.0
+info:
+  title: Catalog API
+  version: 0.1.0
+  description: >-
+    DRAFT contract for the Catalog bounded context. This specification is
+    not implemented: it defines the intended external REST contract for
+    review only and is not evidence that any endpoint exists. Paths have
+    no version prefix in this draft; aggregation of per-context OpenAPI
+    fragments and versioning are deferred. Money is always expressed as
+    integer minor units together with a currency code; floating-point
+    amounts are never used. Catalog is not the source of truth for
+    dynamic availability (remaining or available counts): availability
+    is owned by Inventory and no such fields appear in this contract.
+    The Error schema is generic only (HTTP status and message); domain
+    error codes are deferred to task 1.7-06 and are not defined here.
+tags:
+  - name: Events
+    description: Event management and publication.
+  - name: Venues
+    description: Venue and seating-schema management.
+servers:
+  - url: /
+    description: DRAFT contract only; no implementation is served here.
+paths:
+  /events:
+    get:
+      tags:
+        - Events
+      operationId: listEvents
+      security: []
+      summary: List published events
+      description: >-
+        Returns published events only: events in ON_SALE or SALES_CLOSED
+        status. Events in DRAFT, PUBLISHING, or CANCELLED status are
+        never returned. Public operation; no authentication required.
+      parameters:
+        - name: page
+          in: query
+          required: false
+          description: Page number, starting at 1.
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: size
+          in: query
+          required: false
+          description: Page size, from 1 to 100.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: category
+          in: query
+          required: false
+          description: Optional filter by event category.
+          schema:
+            type: string
+        - name: status
+          in: query
+          required: false
+          description: >-
+            Optional filter by sales status. Only published statuses
+            (ON_SALE, SALES_CLOSED) can be returned.
+          schema:
+            type: string
+            enum:
+              - ON_SALE
+              - SALES_CLOSED
+      responses:
+        '200':
+          description: Paginated list of published events.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedEvents'
+        '400':
+          description: Invalid pagination or filter parameters.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      tags:
+        - Events
+      operationId: createEvent
+      summary: Create an event in DRAFT
+      description: >-
+        Creates an event in DRAFT status. Resource-level owner check:
+        the caller must be the organizer who owns the event being
+        created; a non-owner receives 403. Idempotency: the
+        Idempotency-Key header is required. The same key with the same
+        payload returns the original result; the same key with a
+        different payload returns 409.
+      security:
+        - oauth2:
+            - catalog:write
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateEventRequest'
+      responses:
+        '201':
+          description: Event created in DRAFT status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+        '400':
+          description: Invalid request body.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Caller is not the owner of the event.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: >-
+            Idempotency-Key was already used with a different payload.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /events/{eventId}:
+    get:
+      tags:
+        - Events
+      operationId: getEvent
+      security: []
+      summary: Get one event
+      description: >-
+        Returns one event. Returns 404 if the event does not exist or
+        is not visible to the caller. Public operation; no
+        authentication required.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+      responses:
+        '200':
+          description: The requested event.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+        '404':
+          description: Event not found or not visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    patch:
+      tags:
+        - Events
+      operationId: updateEvent
+      summary: Edit an event in DRAFT
+      description: >-
+        Edits an event. Only events in DRAFT status can be edited;
+        returns 409 if the event is not in DRAFT. Resource-level
+        owner check: the organizer may modify only their own events;
+        a non-owner receives 403. Idempotency: the Idempotency-Key
+        header is required. The same key with the same payload returns
+        the original result; the same key with a different payload
+        returns 409.
+      security:
+        - oauth2:
+            - catalog:write
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateEventRequest'
+      responses:
+        '200':
+          description: Updated event.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+        '400':
+          description: Invalid request body.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Caller is not the owner of the event.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Event not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: >-
+            Event is not in DRAFT status, or Idempotency-Key was
+            already used with a different payload.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /events/{eventId}/publish:
+    post:
+      tags:
+        - Events
+      operationId: publishEvent
+      summary: Start publication of an event
+      description: >-
+        Starts publication of a DRAFT event. The event moves to
+        PUBLISHING and stays in PUBLISHING until Inventory confirms
+        inventory creation; it becomes ON_SALE only after that
+        confirmation. Returns 202 Accepted with a statusUrl to poll
+        for the resulting state. The Catalog to Inventory publish
+        call is internal only and is not exposed as an endpoint.
+        Resource-level owner check: the organizer may modify only
+        their own events; a non-owner receives 403. Idempotency: the
+        Idempotency-Key header is required. The same key with the
+        same payload returns the original result; the same key with
+        a different payload returns 409.
+      security:
+        - oauth2:
+            - catalog:write
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '202':
+          description: Publication started; poll statusUrl for the result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AsyncAccepted'
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Caller is not the owner of the event.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Event not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: >-
+            Event is not in DRAFT status, or Idempotency-Key was
+            already used with a different payload.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /events/{eventId}/unpublish:
+    post:
+      tags:
+        - Events
+      operationId: unpublishEvent
+      summary: Close sales of an event
+      description: >-
+        Closes sales for an ON_SALE event, moving it to SALES_CLOSED.
+        Returns 409 if the event is not in ON_SALE status.
+        Resource-level owner check: the organizer may modify only
+        their own events; a non-owner receives 403. Idempotency: the
+        Idempotency-Key header is required. The same key with the
+        same payload returns the original result; the same key with
+        a different payload returns 409.
+      security:
+        - oauth2:
+            - catalog:write
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Event with sales closed (SALES_CLOSED).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Caller is not the owner of the event.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Event not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: >-
+            Event is not in ON_SALE status, or Idempotency-Key was
+            already used with a different payload.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /events/{eventId}/cancel:
+    post:
+      tags:
+        - Events
+      operationId: cancelEvent
+      summary: Cancel an event
+      description: >-
+        Cancels an event. Cancellation runs asynchronously (mass
+        compensation, including per-order refunds, is not
+        synchronous), so the operation returns 202 Accepted with a
+        statusUrl to poll for the resulting state. Returns 409 if the
+        event is already CANCELLED. Resource-level owner check: the
+        organizer may modify only their own events; a non-owner
+        receives 403. Idempotency: the Idempotency-Key header is
+        required. The same key with the same payload returns the
+        original result; the same key with a different payload
+        returns 409.
+      security:
+        - oauth2:
+            - catalog:write
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '202':
+          description: Cancellation accepted; poll statusUrl for the result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AsyncAccepted'
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Caller is not the owner of the event.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Event not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: >-
+            Event is already CANCELLED, or Idempotency-Key was
+            already used with a different payload.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /events/{eventId}/prices:
+    post:
+      tags:
+        - Events
+      operationId: setEventPrices
+      summary: Manage prices and quotas for an event
+      description: >-
+        Creates or replaces a price (and quota, when given) for a
+        ticket type of the event. Amounts are integer minor units
+        together with a currency code; floating-point amounts are
+        never used. Resource-level owner check: the organizer may
+        modify only their own events; a non-owner receives 403.
+        Idempotency: the Idempotency-Key header is required. The
+        same key with the same payload returns the original result;
+        the same key with a different payload returns 409.
+      security:
+        - oauth2:
+            - catalog:write
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventPrice'
+      responses:
+        '201':
+          description: Price created or replaced.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventPrice'
+        '400':
+          description: Invalid request body.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Caller is not the owner of the event.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Event not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: >-
+            Idempotency-Key was already used with a different payload.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /venues:
+    post:
+      tags:
+        - Venues
+      operationId: createVenue
+      summary: Create a venue
+      description: >-
+        Creates a venue. Resource-level owner check: the caller must
+        be authorized to create and manage this venue; a non-owner
+        receives 403. Idempotency: the Idempotency-Key header is
+        required. The same key with the same payload returns the
+        original result; the same key with a different payload
+        returns 409.
+      security:
+        - oauth2:
+            - catalog:write
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateVenueRequest'
+      responses:
+        '201':
+          description: Venue created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Venue'
+        '400':
+          description: Invalid request body.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Caller is not authorized to manage this venue.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: >-
+            Idempotency-Key was already used with a different payload.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /venues/{venueId}:
+    get:
+      tags:
+        - Venues
+      operationId: getVenue
+      security: []
+      summary: Get one venue
+      description: >-
+        Returns one venue. Returns 404 if the venue does not exist.
+        Public operation; no authentication required.
+      parameters:
+        - $ref: '#/components/parameters/VenueId'
+      responses:
+        '200':
+          description: The requested venue.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Venue'
+        '404':
+          description: Venue not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /venues/{venueId}/seating:
+    get:
+      tags:
+        - Venues
+      operationId: getSeatingSchema
+      security: []
+      summary: Get the seating schema of a venue
+      description: >-
+        Returns the seating schema (catalog representation of the
+        hall layout) for a venue. Returns 404 if the venue or its
+        seating schema does not exist. Public operation; no
+        authentication required.
+      parameters:
+        - $ref: '#/components/parameters/VenueId'
+      responses:
+        '200':
+          description: Seating schema for the venue.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SeatingSchema'
+        '404':
+          description: Venue or seating schema not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      tags:
+        - Venues
+      operationId: setSeatingSchema
+      summary: Set the seating schema of a venue
+      description: >-
+        Sets or replaces the seating schema (catalog representation
+        of the hall layout) for a venue. Resource-level owner
+        check: the caller must be authorized to manage this venue;
+        a non-owner receives 403. Idempotency: the Idempotency-Key
+        header is required. The same key with the same payload
+        returns the original result; the same key with a different
+        payload returns 409.
+      security:
+        - oauth2:
+            - catalog:write
+      parameters:
+        - $ref: '#/components/parameters/VenueId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SeatingSchema'
+      responses:
+        '200':
+          description: Seating schema set for the venue.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SeatingSchema'
+        '400':
+          description: Invalid request body.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Caller is not authorized to manage this venue.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Venue not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: >-
+            Idempotency-Key was already used with a different payload.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+components:
+  securitySchemes:
+    oauth2:
+      type: oauth2
+      description: >-
+        OAuth2 bearer JWT access token. Write operations require the
+        catalog:write scope. A scope alone is not sufficient:
+        resource-level owner checks are enforced per operation.
+      flows:
+        authorizationCode:
+          authorizationUrl: 'https://auth.example.invalid/oauth2/authorize'
+          tokenUrl: 'https://auth.example.invalid/oauth2/token'
+          scopes:
+            catalog:write: Create and manage catalog events, venues, seating schemas, and prices.
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: >-
+        Idempotency key for the mutating operation. The same key with
+        the same payload returns the original result; the same key
+        with a different payload returns 409.
+      schema:
+        type: string
+        minLength: 1
+    EventId:
+      name: eventId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    VenueId:
+      name: venueId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    Event:
+      type: object
+      description: >-
+        Catalog event representation (DTO, not a persistence entity).
+        Contains no remaining or available counts: dynamic
+        availability is owned by Inventory.
+      required:
+        - id
+        - organizerId
+        - title
+        - category
+        - venueId
+        - startsAt
+        - endsAt
+        - status
+        - version
+      properties:
+        id:
+          type: string
+          format: uuid
+        organizerId:
+          type: string
+          format: uuid
+          description: Owner of the event; only this organizer may modify it.
+        title:
+          type: string
+        description:
+          type: string
+        category:
+          type: string
+        venueId:
+          type: string
+          format: uuid
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum:
+            - DRAFT
+            - PUBLISHING
+            - ON_SALE
+            - SALES_CLOSED
+            - CANCELLED
+        version:
+          type: integer
+          minimum: 0
+          description: >-
+            Publication version, part of the internal Inventory
+            publish key (eventId, version).
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    CreateEventRequest:
+      type: object
+      required:
+        - title
+        - category
+        - venueId
+        - startsAt
+        - endsAt
+      properties:
+        title:
+          type: string
+        description:
+          type: string
+        category:
+          type: string
+        venueId:
+          type: string
+          format: uuid
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+    UpdateEventRequest:
+      type: object
+      description: Partial update of a DRAFT event.
+      properties:
+        title:
+          type: string
+        description:
+          type: string
+        category:
+          type: string
+        venueId:
+          type: string
+          format: uuid
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+    Venue:
+      type: object
+      required:
+        - id
+        - name
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        address:
+          type: string
+        city:
+          type: string
+        capacity:
+          type: integer
+          minimum: 0
+          description: Static venue capacity (catalog data, not availability).
+    CreateVenueRequest:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+        address:
+          type: string
+        city:
+          type: string
+        capacity:
+          type: integer
+          minimum: 0
+    SeatingSchema:
+      type: object
+      description: >-
+        Catalog representation of a venue hall layout. This describes
+        the layout only; seat occupancy state is owned by Inventory.
+      required:
+        - venueId
+        - sections
+      properties:
+        id:
+          type: string
+          format: uuid
+        venueId:
+          type: string
+          format: uuid
+        sections:
+          type: array
+          items:
+            $ref: '#/components/schemas/SeatingSection'
+    SeatingSection:
+      type: object
+      required:
+        - id
+        - rows
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/SeatingRow'
+    SeatingRow:
+      type: object
+      required:
+        - id
+        - seats
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+        seats:
+          type: array
+          items:
+            $ref: '#/components/schemas/Seat'
+    Seat:
+      type: object
+      required:
+        - id
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+    EventPrice:
+      type: object
+      description: >-
+        Price and quota for a ticket type of an event. The amount is
+        integer minor units together with a currency code; floating
+        point amounts are never used.
+      required:
+        - eventId
+        - ticketTypeId
+        - amount
+        - currency
+      properties:
+        id:
+          type: string
+          format: uuid
+        eventId:
+          type: string
+          format: uuid
+        ticketTypeId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        amount:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Amount in integer minor units.
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          description: ISO 4217 currency code.
+        quota:
+          type: integer
+          minimum: 0
+          description: Quota for this ticket type, when set.
+    PaginatedEvents:
+      type: object
+      required:
+        - items
+        - page
+        - size
+        - totalItems
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Event'
+        page:
+          type: integer
+          minimum: 1
+        size:
+          type: integer
+          minimum: 1
+          maximum: 100
+        totalItems:
+          type: integer
+          minimum: 0
+    AsyncAccepted:
+      type: object
+      required:
+        - statusUrl
+      properties:
+        statusUrl:
+          type: string
+          description: >-
+            URL to poll for the resulting state, for example
+            /events/{eventId}.
+    Error:
+      type: object
+      description: >-
+        Generic error representation (HTTP status and message only).
+        Domain error codes are deferred to task 1.7-06 and are not
+        defined in this draft.
+      required:
+        - status
+        - message
+      properties:
+        status:
+          type: integer
+          description: HTTP status code.
+        message:
+          type: string
