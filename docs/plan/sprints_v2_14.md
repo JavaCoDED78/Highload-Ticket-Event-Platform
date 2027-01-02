@@ -142,7 +142,7 @@
 - [x] **1.7-02** Черновик OpenAPI `inventory` (операции организатора и read). *Готово:* проходит линтер, reserve наружу не выставлен.
 - [x] **1.7-03** Черновик OpenAPI `booking` (create, get, pay, cancel). *Готово:* `202`, `statusUrl`, `Idempotency-Key`.
 - [x] **1.7-04** Черновик OpenAPI `payment` (get, webhook). *Готово:* webhook принимает сырое тело.
-- [ ] **1.7-05** Черновик OpenAPI `ticketing` (validate). *Готово:* коды `ACCEPTED/ALREADY_USED`.
+- [x] **1.7-05** Черновик OpenAPI `ticketing` (validate). *Готово:* коды `ACCEPTED/ALREADY_USED`.
 - [ ] **1.7-06** Единый формат ошибок и список доменных кодов. *Готово:* транспортные и доменные исходы разделены.
 - [ ] **1.7-07** Черновик event envelope (9 полей раздела 7.3). *Готово:* `docs/events/envelope.md`.
 - [ ] **1.7-08** Каталог будущих event types по модулям. *Готово:* у каждого указан producer, aggregate и ключ.
