@@ -1,0 +1,451 @@
+openapi: 3.1.0
+info:
+  title: Booking API
+  version: 0.1.0
+  description: >-
+    DRAFT contract for the Booking bounded context. This specification
+    is not implemented: it defines the intended external REST contract
+    for review only and is not evidence that any endpoint exists.
+    Mutating operations are asynchronous: they return 202 Accepted with
+    the current status and a statusUrl for polling. A 202 means the
+    request was accepted and intent was recorded; the booking is in an
+    intermediate state until the owning workflow confirms the result.
+    CONFIRMED is reported only after confirmed capture, Inventory SOLD,
+    and successful issuance for every order unit. Cancel after
+    CONFIRMED is handled by a separate refund workflow and is not
+    represented by the cancel operation in this draft. A scope alone
+    is not sufficient: the booking owner is checked on every request.
+    Money, where present, is always expressed as integer minor units
+    together with a currency code; floating-point amounts are never
+    used. Paths have no version prefix in this draft; aggregation of
+    per-context OpenAPI fragments and versioning are deferred. The
+    Error schema is generic only (HTTP status and message); domain
+    error codes are deferred to task 1.7-06 and are not defined here.
+tags:
+  - name: Bookings
+    description: Create, read, pay, and cancel bookings.
+servers:
+  - url: /
+    description: DRAFT contract only; no implementation is served here.
+paths:
+  /bookings:
+    post:
+      tags:
+        - Bookings
+      operationId: createBooking
+      summary: Create a booking
+      description: >-
+        Creates a booking asynchronously. The response is 202 Accepted
+        and initially reports status HOLD_PENDING; the booking is in
+        an intermediate state until the owning workflow confirms the
+        result. The price snapshot is taken by Booking from the
+        offer; clients must not send price or amount fields.
+        Idempotency: the Idempotency-Key header is required. The same
+        key with the same payload returns the original result; the
+        same key with a different payload returns 409.
+      security:
+        - oauth2:
+            - booking:write
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateBookingRequest'
+      responses:
+        '202':
+          description: >-
+            Booking accepted; initially HOLD_PENDING. Poll statusUrl
+            for the current status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcceptedBooking'
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Caller is not permitted to create this booking.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Event or ticket type not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: >-
+            Idempotency-Key was already used with a different payload.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /bookings/{id}:
+    get:
+      tags:
+        - Bookings
+      operationId: getBooking
+      summary: Get a booking
+      description: >-
+        Returns the current state of one booking, including the
+        booked items snapshot. The booking owner is checked on every
+        request; a non-owner receives 403.
+      security:
+        - oauth2:
+            - booking:write
+      parameters:
+        - $ref: '#/components/parameters/BookingId'
+      responses:
+        '200':
+          description: The requested booking.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Caller is not the booking owner.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Booking not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /bookings/{id}/pay:
+    post:
+      tags:
+        - Bookings
+      operationId: payBooking
+      summary: Request payment for a booking
+      description: >-
+        Records payment intent only. Pay is accepted only from HELD
+        with sufficient remaining hold TTL; otherwise the request is
+        rejected with 409. This operation only records the intent:
+        no Signal is sent directly from the REST handler. The
+        response is 202 Accepted and never claims that payment,
+        capture, or issuance has completed; poll statusUrl for the
+        current status. Idempotency: the Idempotency-Key header is
+        required. The same key with the same payload returns the
+        original result; the same key with a different payload
+        returns 409.
+      security:
+        - oauth2:
+            - booking:write
+      parameters:
+        - $ref: '#/components/parameters/BookingId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '202':
+          description: >-
+            Payment intent accepted. Poll statusUrl for the current
+            status; payment, capture, and issuance are not claimed
+            complete by this response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcceptedBooking'
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Caller is not the booking owner.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Booking not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: >-
+            Booking is not HELD with sufficient remaining hold TTL,
+            or Idempotency-Key was already used with a different
+            payload.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /bookings/{id}/cancel:
+    post:
+      tags:
+        - Bookings
+      operationId: cancelBooking
+      summary: Request cancellation of a booking
+      description: >-
+        Records cancellation intent only. The response is 202
+        Accepted and reports CANCEL_REQUESTED or the current result;
+        it never claims that a refund or release has completed. Poll
+        statusUrl for the current status. Cancel after CONFIRMED is
+        handled by a separate refund workflow, not by this
+        operation. Idempotency: the Idempotency-Key header is
+        required. The same key with the same payload returns the
+        original result; the same key with a different payload
+        returns 409.
+      security:
+        - oauth2:
+            - booking:write
+      parameters:
+        - $ref: '#/components/parameters/BookingId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '202':
+          description: >-
+            Cancellation intent accepted; reports CANCEL_REQUESTED
+            or the current result. Poll statusUrl for the current
+            status; refund or release is not claimed complete by
+            this response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcceptedBooking'
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Caller is not the booking owner.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Booking not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: >-
+            Idempotency-Key was already used with a different payload,
+            or the booking cannot be cancelled in its current state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+components:
+  securitySchemes:
+    oauth2:
+      type: oauth2
+      description: >-
+        OAuth2 bearer JWT access token. Write operations require the
+        booking:write scope. A scope alone is not sufficient:
+        resource-level owner checks are enforced per operation.
+      flows:
+        authorizationCode:
+          authorizationUrl: 'https://auth.example.invalid/oauth2/authorize'
+          tokenUrl: 'https://auth.example.invalid/oauth2/token'
+          scopes:
+            booking:write: Create, pay, and cancel bookings owned by the caller.
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: >-
+        Idempotency key for the mutating operation. The same key with
+        the same payload returns the original result; the same key
+        with a different payload returns 409.
+      schema:
+        type: string
+        minLength: 1
+    BookingId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    BookingStatus:
+      type: string
+      description: >-
+        Public Booking statuses (spec section 5.1). CONFIRMED is
+        reported only after confirmed capture, Inventory SOLD, and
+        successful issuance for every order unit. Internal workflow
+        steps are not public statuses.
+      enum:
+        - HOLD_PENDING
+        - HELD
+        - PAYMENT_PENDING
+        - REQUIRES_ACTION
+        - CONFIRMED
+        - CANCEL_REQUESTED
+        - CANCELLED
+        - EXPIRED
+        - FAILED
+        - COMPENSATION_PENDING
+        - RECONCILIATION_REQUIRED
+    AcceptedBooking:
+      type: object
+      description: >-
+        Asynchronous acceptance response for a mutating operation.
+        The booking is in an intermediate state until the owning
+        workflow confirms the result; poll statusUrl for the
+        current status.
+      required:
+        - bookingId
+        - status
+        - statusUrl
+      properties:
+        bookingId:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/BookingStatus'
+        statusUrl:
+          type: string
+          description: URL of GET /bookings/{id} for this booking.
+    Booking:
+      type: object
+      description: Booking representation (DTO, not a persistence entity).
+      required:
+        - bookingId
+        - eventId
+        - status
+        - holdExpiresAt
+        - requiredAction
+        - statusUrl
+        - items
+      properties:
+        bookingId:
+          type: string
+          format: uuid
+        eventId:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/BookingStatus'
+        holdExpiresAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        requiredAction:
+          type:
+            - string
+            - 'null'
+          description: Action required from the caller, when any.
+        statusUrl:
+          type: string
+          description: URL of GET /bookings/{id} for this booking.
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/BookingItem'
+    BookingItem:
+      type: object
+      description: >-
+        Snapshot of one booked item: ticket type, quantity for
+        General Admission or seat ids for Reserved Seating, and the
+        unit price snapshot in integer minor units with currency.
+      required:
+        - ticketTypeId
+        - unitPriceMinor
+        - currency
+      properties:
+        ticketTypeId:
+          type: string
+          format: uuid
+        quantity:
+          type:
+            - integer
+            - 'null'
+          minimum: 1
+          description: General Admission quantity.
+        seatIds:
+          type:
+            - array
+            - 'null'
+          items:
+            type: string
+          minItems: 1
+          description: Reserved Seating seat ids.
+        unitPriceMinor:
+          type: integer
+          minimum: 0
+          description: Unit price in integer minor units.
+        currency:
+          type: string
+          description: Currency code for unitPriceMinor.
+    CreateBookingRequest:
+      type: object
+      description: >-
+        Request to create a booking. No price or amount fields: the
+        price snapshot is taken by Booking from the offer.
+      required:
+        - eventId
+        - items
+      properties:
+        eventId:
+          type: string
+          format: uuid
+        items:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/CreateBookingItem'
+    CreateBookingItem:
+      type: object
+      description: >-
+        One item to book: ticketTypeId with quantity for General
+        Admission and/or seatIds for Reserved Seating.
+      required:
+        - ticketTypeId
+      properties:
+        ticketTypeId:
+          type: string
+          format: uuid
+        quantity:
+          type:
+            - integer
+            - 'null'
+          minimum: 1
+          description: General Admission quantity.
+        seatIds:
+          type:
+            - array
+            - 'null'
+          items:
+            type: string
+          minItems: 1
+          description: Reserved Seating seat ids.
+    Error:
+      type: object
+      description: >-
+        Generic error representation (HTTP status and message only).
+        Domain error codes are deferred to task 1.7-06 and are not
+        defined in this draft.
+      required:
+        - status
+        - message
+      properties:
+        status:
+          type: integer
+          description: HTTP status code.
+        message:
+          type: string
