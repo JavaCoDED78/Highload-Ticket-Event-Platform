@@ -150,7 +150,7 @@
 - [x] **1.7-10** Перенести целевые NFR раздела 9.1 в `nfr.md` с пометкой provisional. *Готово:* все 7 сценариев.
 - [x] **1.7-11** Пронумеровать инварианты 5.5 и дать тестируемую формулировку каждому. *Готово:* у каждого есть способ проверки.
 - [x] **1.7-12** Матрица «сценарии 1–34 → спринт → тестовый класс». *Готово:* 34 строки, 10/12/18 помечены Release 1.
-- [ ] **1.7-13** Требования к privacy/retention matrix: категории, purpose, owner, legal basis, срок. *Готово:* шаблон матрицы.
+- [x] **1.7-13** Требования к privacy/retention matrix: категории, purpose, owner, legal basis, срок. *Готово:* шаблон матрицы.
 
 ### Приёмка спринта
 
@@ -172,7 +172,7 @@
 - [ ] **2.1-01** Добавить Gradle wrapper и `settings.gradle.kts`. *Готово:* `./gradlew help` проходит.
 - [ ] **2.1-02** Зафиксировать Java LTS через toolchain. *Готово:* сборка не зависит от системного JDK.
 - [ ] **2.1-03** Создать `gradle/libs.versions.toml` с Spring Boot BOM. *Готово:* версии только в catalog.
-- [ ] **2.1-04** Добавить в catalog Temporal SDK, Testcontainers, ArchUnit, Flyway/Liquibase, Protobuf. *Готово:* версии закреплены.
+- [ ] **2.1-04** Добавить в catalog Temporal SDK, Testcontainers, ArchUnit, Flyway, Protobuf. *Готово:* версии закреплены.
 - [ ] **2.1-05** Convention plugin `java-library` в `build-logic/`. *Готово:* применяется одной строкой.
 - [ ] **2.1-06** Convention plugin для Spring Boot application. *Готово:* применяется одной строкой.
 - [ ] **2.1-07** Convention plugin для тестов: JUnit 5, отдельная задача `integrationTest`. *Готово:* unit запускаются без Docker.
