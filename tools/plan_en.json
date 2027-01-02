@@ -1,5 +1,22 @@
 {
   "_comment": "English translations for sprint-plan task cards. Keys are plan task ids / block ids. Missing entries fall back to the Russian plan text with a warning. Keep in sync when the plan changes.",
+  "sprint_titles": {
+    "MVP: Спринт 1 — Этап 0. Domain & Architecture Design": "MVP: Sprint 1 — Stage 0. Domain & Architecture Design",
+    "MVP: Спринт 2 — Этап 1. Project Foundation / Modular Monolith": "MVP: Sprint 2 — Stage 1. Project Foundation / Modular Monolith",
+    "MVP: Спринт 3 — Этап 2. Inventory Engine (запас 1.5×)": "MVP: Sprint 3 — Stage 2. Inventory Engine (1.5x buffer)",
+    "MVP: Спринт 4a — Этап 3 (часть 1a). Catalog, Auth и Observability": "MVP: Sprint 4a — Stage 3 (part 1a). Catalog, Auth and Observability",
+    "MVP: Спринт 4b — Этап 3 (часть 1b). Booking Foundation и Command Dispatcher": "MVP: Sprint 4b — Stage 3 (part 1b). Booking Foundation and Command Dispatcher",
+    "MVP: Спринт 5a — Этап 3 (часть 2a). Payment, PSP emulator и Ledger (запас 1.5×)": "MVP: Sprint 5a — Stage 3 (part 2a). Payment, PSP emulator and Ledger (1.5x buffer)",
+    "MVP: Спринт 5b — Этап 3 (часть 2b). Relay, Fraud и Workflow (запас 1.5×)": "MVP: Sprint 5b — Stage 3 (part 2b). Relay, Fraud and Workflow (1.5x buffer)",
+    "MVP: Спринт 6 — Этап 3 (часть 3). Ticketing, Reconciliation, сквозные тесты": "MVP: Sprint 6 — Stage 3 (part 3). Ticketing, Reconciliation, end-to-end tests",
+    "MVP: Спринт 7 — Этап 4a–4b. Отмены, возвраты, 3-D Secure": "MVP: Sprint 7 — Stage 4a–4b. Cancellations, refunds, 3-D Secure",
+    "MVP: Спринт 8 — Этап 4c. Отмена мероприятия, Operations, приёмка MVP": "MVP: Sprint 8 — Stage 4c. Event cancellation, Operations, MVP acceptance",
+    "MVP: Спринт 8.5 — Буфер стабилизации (опционально)": "MVP: Sprint 8.5 — Stabilization buffer (optional)",
+    "Release 1: Спринт 9 — Этап 5. Event-Driven Architecture": "Release 1: Sprint 9 — Stage 5. Event-Driven Architecture",
+    "Release 1: Спринт 10 — Этап 6. Performance Protection": "Release 1: Sprint 10 — Stage 6. Performance Protection",
+    "Advanced: Спринт 11 — Этап 7. Analytics & AI": "Advanced: Sprint 11 — Stage 7. Analytics & AI",
+    "Advanced: Спринт 12 — Этап 8. Production HA & Extraction": "Advanced: Sprint 12 — Stage 8. Production HA & Extraction"
+  },
   "block_titles": {
     "1.1": "Documentation framework",
     "1.2": "Glossary",
@@ -7,7 +24,8 @@
     "1.4": "State machines",
     "1.5": "Sequence diagrams",
     "1.6": "ADR-001-005",
-    "1.7": "Contracts and NFR"
+    "1.7": "Contracts and NFR",
+    "2.1": "Gradle"
   },
   "tasks": {
     "1.1-01": {
@@ -257,6 +275,34 @@
     "1.7-13": {
       "text": "Privacy/retention matrix requirements: categories, purpose, owner, legal basis, term",
       "done": "matrix template exists"
+    },
+    "2.1-01": {
+      "text": "Add the Gradle wrapper and `settings.gradle.kts`",
+      "done": "`./gradlew help` passes"
+    },
+    "2.1-02": {
+      "text": "Pin the Java LTS version via toolchain",
+      "done": "build does not depend on the system JDK"
+    },
+    "2.1-03": {
+      "text": "Create `gradle/libs.versions.toml` with the Spring Boot BOM",
+      "done": "versions live only in the catalog"
+    },
+    "2.1-04": {
+      "text": "Add Temporal SDK, Testcontainers, ArchUnit, Flyway and Protobuf to the catalog",
+      "done": "versions are pinned"
+    },
+    "2.1-05": {
+      "text": "Convention plugin `java-library` in `build-logic/`",
+      "done": "applied with one line"
+    },
+    "2.1-06": {
+      "text": "Convention plugin for Spring Boot application",
+      "done": "applied with one line"
+    },
+    "2.1-07": {
+      "text": "Convention plugin for tests: JUnit 5 and a separate `integrationTest` task",
+      "done": "unit tests run without Docker"
     }
   }
 }

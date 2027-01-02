@@ -127,6 +127,12 @@ def block_title_en(block_id: str) -> str | None:
     return load_translations().get("block_titles", {}).get(block_id)
 
 
+def sprint_title_en(sprint_title: str) -> str:
+    """English sprint title when translated, else the plan text."""
+    return load_translations().get("sprint_titles", {}).get(
+        sprint_title, sprint_title)
+
+
 def task_title(task: dict) -> str:
     """Card title text for a task: English when translated, else plan text."""
     en = task_en(task["id"])
@@ -241,7 +247,7 @@ def card_body_block(block: dict, tasks: list[dict], branch: str) -> str:
     return f"""# Block {block['id']} — {title_en}
 
 ## Source of truth
-- Plan: `docs/plan/sprints_v2_14.md`, sprint "{block['sprint']}", block {block['id']}
+- Plan: `docs/plan/sprints_v2_14.md`, sprint "{sprint_title_en(block['sprint'])}", block {block['id']}
 - Block dependencies: {deps}
 - Root `AGENTS.md`, `docs/architecture/coding-rules.md`, `docs/architecture/risks.md` and your local `AGENTS.md` are mandatory reading.
 
@@ -286,10 +292,11 @@ def card_body_task(task: dict, branch: str) -> str:
     en = task_en(task["id"])
     # missing-translation warning is emitted by task_title() at card creation
     text, done = en if en else (task["text"], task["done_criterion"])
+    block_title_text = block_title_en(task["block"]) or task["block_title"]
     return f"""# {task['id']} — {text}
 
 ## Source of truth
-- Plan: `docs/plan/sprints_v2_14.md`, sprint "{task['sprint']}", block {task['block']} ({task['block_title']})
+- Plan: `docs/plan/sprints_v2_14.md`, sprint "{sprint_title_en(task['sprint'])}", block {task['block']} ({block_title_text})
 - Block dependencies: {deps}
 - Root `AGENTS.md`, `docs/architecture/coding-rules.md`, `docs/architecture/risks.md` and your local `AGENTS.md` are mandatory reading.
 
