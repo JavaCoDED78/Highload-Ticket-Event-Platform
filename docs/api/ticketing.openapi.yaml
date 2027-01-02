@@ -1,0 +1,197 @@
+openapi: 3.1.0
+info:
+  title: Ticketing API
+  version: 0.1.0
+  description: >-
+    DRAFT contract for the Ticketing bounded context. This specification
+    is not implemented: it defines the intended external REST contract
+    for review only and is not evidence that any endpoint exists.
+    Only one operation is exposed externally: ticket validation at a
+    gate. Issuance, cancellation, and lookup are internal application
+    contracts between the Booking Workflow and Ticketing and are NOT
+    exposed as REST paths in this contract. Validation is synchronous:
+    the conditional atomic ISSUED to USED transition is attempted and
+    the result is returned directly; there is no 202, no statusUrl,
+    and no workflow polling. Exactly one winner of a repeat or
+    concurrent attempt on the same ticket receives ACCEPTED; the
+    loser receives ALREADY_USED and changes no state. Ticket statuses
+    are ISSUED, USED, CANCELLED, and REFUNDED (spec section 5.4);
+    this draft defines no Ticket resource schema and no ticket
+    status enum, and the statuses appear in prose only. No signed
+    token format, key identifier or rotation, or offline turnstile
+    mode is defined here; those are deferred. This operation uses no
+    Idempotency-Key header: duplicate protection is the conditional
+    atomic ISSUED to USED transition itself, so a retry is a new
+    validation attempt and correctly receives ALREADY_USED rather
+    than a replayed ACCEPTED. Every attempt is audited (time, gate
+    and device identifiers, and result) and published for analytics
+    downstream; audit and analytics are not synchronous dependencies
+    of this operation and are not response effects. Paths have no
+    version prefix in this draft; aggregation of per-context OpenAPI
+    fragments and versioning are deferred. The Error schema is
+    generic only (HTTP status and message); domain error codes are
+    deferred to task 1.7-06 and are not defined here.
+tags:
+  - name: Tickets
+    description: Ticket validation at a gate.
+servers:
+  - url: /
+    description: DRAFT contract only; no implementation is served here.
+paths:
+  /tickets/validate:
+    post:
+      tags:
+        - Tickets
+      operationId: validateTicket
+      summary: Validate a ticket at a gate
+      description: >-
+        Validates one ticket synchronously. The caller sends the
+        opaque QR ticket token together with the gate and device
+        identifiers; the token contains no personal or payment data.
+        Ticketing verifies authenticity and state, then attempts
+        the conditional atomic ISSUED to USED transition. Only the
+        winning request receives 200 with result ACCEPTED. A
+        repeat or concurrent attempt on a ticket that is already
+        USED receives 409 with result ALREADY_USED and changes no
+        state. An unknown or invalid token receives 404. A ticket
+        that is not ISSUED for a reason other than already being
+        used receives a generic Error response; no domain error
+        codes are defined in this draft. Every attempt, whatever
+        the outcome, is audited with time, gate and device
+        identifiers, and result, and is published for analytics
+        downstream; audit and analytics are not synchronous
+        dependencies of this operation. No Idempotency-Key header
+        is used: duplicate protection is the conditional atomic
+        ISSUED to USED transition itself.
+      security:
+        - oauth2:
+            - ticket:validate
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ValidateTicketRequest'
+      responses:
+        '200':
+          description: >-
+            Accepted. The ticket transitioned from ISSUED to USED
+            for this request; result is ACCEPTED.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationResult'
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Caller lacks the ticket:validate scope or is not authorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unknown or invalid ticket token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: >-
+            Ticket is already USED. The repeat or concurrent attempt
+            changes no state; result is ALREADY_USED.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationResult'
+        '422':
+          description: >-
+            Ticket cannot be validated in its current state: it is
+            not ISSUED for a reason other than already being used.
+            Generic Error only; no domain error code is defined in
+            this draft.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+components:
+  securitySchemes:
+    oauth2:
+      type: oauth2
+      description: >-
+        OAuth2 bearer JWT access token. Ticket validation requires
+        the ticket:validate scope.
+      flows:
+        authorizationCode:
+          authorizationUrl: 'https://auth.example.invalid/oauth2/authorize'
+          tokenUrl: 'https://auth.example.invalid/oauth2/token'
+          scopes:
+            ticket:validate: Validate tickets at a gate.
+  schemas:
+    ValidateTicketRequest:
+      type: object
+      description: >-
+        Request to validate one ticket at a gate. No fields other
+        than the opaque token, gate identifier, and device
+        identifier are accepted.
+      required:
+        - token
+        - gateId
+        - deviceId
+      properties:
+        token:
+          type: string
+          minLength: 1
+          description: >-
+            Opaque QR ticket token. It contains no personal or
+            payment data; no signed-token format is defined in
+            this draft.
+        gateId:
+          type: string
+          minLength: 1
+          description: Gate identifier, recorded in the audit.
+        deviceId:
+          type: string
+          minLength: 1
+          description: Scanning device identifier, recorded in the audit.
+    ValidationResult:
+      type: object
+      description: >-
+        Result of a ticket validation attempt. The 200 response
+        carries result ACCEPTED; the 409 response carries result
+        ALREADY_USED. The ticketId is echoed on both outcomes.
+      required:
+        - result
+        - ticketId
+      properties:
+        result:
+          type: string
+          description: >-
+            ACCEPTED when this request won the atomic ISSUED to
+            USED transition; ALREADY_USED when the ticket was
+            already USED.
+          enum:
+            - ACCEPTED
+            - ALREADY_USED
+        ticketId:
+          type: string
+          format: uuid
+          description: Identifier of the validated ticket.
+    Error:
+      type: object
+      description: >-
+        Generic error representation (HTTP status and message only).
+        Domain error codes are deferred to task 1.7-06 and are not
+        defined in this draft.
+      required:
+        - status
+        - message
+      properties:
+        status:
+          type: integer
+          description: HTTP status code.
+        message:
+          type: string
