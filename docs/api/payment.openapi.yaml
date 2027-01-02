@@ -1,0 +1,202 @@
+openapi: 3.1.0
+info:
+  title: Payment API
+  version: 0.1.0
+  description: >-
+    DRAFT contract for the Payment bounded context. This specification
+    is not implemented: it defines the intended external REST contract
+    for review only and is not evidence that any endpoint exists.
+    Only two operations are exposed externally: reading payment
+    status and accepting provider webhooks. authorize, capture, void,
+    refund, and getOperationStatus are internal application contracts
+    between the Booking Workflow and Payment and are NOT exposed as
+    REST paths in this contract. Ledger accounts and entries and the
+    financial model are deferred to task 1.7-09 / ADR-012 and are not
+    defined here. Money, where present, is always expressed as integer
+    minor units together with a currency code; floating-point amounts
+    are never used. Paths have no version prefix in this draft;
+    aggregation of per-context OpenAPI fragments and versioning are
+    deferred. The Error schema is generic only (HTTP status and
+    message); domain error codes are deferred to task 1.7-06 and are
+    not defined here.
+tags:
+  - name: Payments
+    description: Payment status read and provider webhook intake.
+servers:
+  - url: /
+    description: DRAFT contract only; no implementation is served here.
+paths:
+  /payments/{paymentId}:
+    get:
+      tags:
+        - Payments
+      operationId: getPayment
+      summary: Get payment status
+      description: >-
+        Synchronous, read-only. Returns the current status of one
+        payment. This is the mandatory result path independent of
+        Kafka: the client return URL is UX only and status is
+        re-read here, never confirmed by the return. The
+        booking/payment owner is checked on every request; a
+        non-owner receives 403. No Idempotency-Key is used: the
+        operation is read-only.
+      security:
+        - oauth2:
+            - payment:read
+      parameters:
+        - $ref: '#/components/parameters/PaymentId'
+      responses:
+        '200':
+          description: The requested payment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Payment'
+        '401':
+          description: Authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Caller is not the booking/payment owner.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Payment not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /payments/webhook:
+    post:
+      tags:
+        - Payments
+      operationId: handleProviderWebhook
+      summary: Accept a provider webhook
+      description: >-
+        PSP-to-server webhook intake. No OAuth authentication is
+        used; verification is by signature headers instead. The
+        request body is the original provider payload accepted as
+        raw bytes and is not reserialized before signature
+        verification. Signature headers, timestamp/replay window,
+        and merchant-account belonging are verified. The event is
+        durably saved to provider_webhook_inbox with a unique
+        provider_event_id BEFORE any 2xx is returned; processing is
+        asynchronous. Duplicates and out-of-order webhooks must not
+        regress status or create a second posting. No
+        Idempotency-Key header is used: provider deduplication is by
+        provider_event_id.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '200':
+          description: >-
+            Accepted after durable inbox save; processing is
+            asynchronous.
+        '400':
+          description: >-
+            Signature, timestamp, or merchant verification failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+components:
+  securitySchemes:
+    oauth2:
+      type: oauth2
+      description: >-
+        OAuth2 bearer JWT access token. Reading payment status
+        requires the payment:read scope. A scope alone is not
+        sufficient: resource-level owner checks are enforced per
+        operation.
+      flows:
+        authorizationCode:
+          authorizationUrl: 'https://auth.example.invalid/oauth2/authorize'
+          tokenUrl: 'https://auth.example.invalid/oauth2/token'
+          scopes:
+            payment:read: Read payment status for payments owned by the caller.
+  parameters:
+    PaymentId:
+      name: paymentId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    PaymentStatus:
+      type: string
+      description: >-
+        Payment operation statuses (spec section 3.6.1), plus
+        REQUIRES_ACTION for the authorize/payment flow. UNKNOWN is
+        not a terminal refusal: the outcome is not yet known and
+        must be resolved by status inquiry or reconciliation.
+        Terminal statuses do not regress on stale webhook or
+        duplicate delivery.
+      enum:
+        - CREATED
+        - SENT
+        - SUCCEEDED
+        - FAILED
+        - UNKNOWN
+        - RECONCILIATION_REQUIRED
+        - REQUIRES_ACTION
+    Payment:
+      type: object
+      description: Payment representation (DTO, not a persistence entity).
+      required:
+        - paymentId
+        - bookingId
+        - status
+        - amountMinor
+        - currency
+        - providerReference
+        - updatedAt
+      properties:
+        paymentId:
+          type: string
+          format: uuid
+        bookingId:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/PaymentStatus'
+        amountMinor:
+          type: integer
+          minimum: 0
+          description: Amount in integer minor units.
+        currency:
+          type: string
+          description: Currency code for amountMinor.
+        providerReference:
+          type:
+            - string
+            - 'null'
+          description: Provider reference, when one has been issued.
+        updatedAt:
+          type: string
+          format: date-time
+    Error:
+      type: object
+      description: >-
+        Generic error representation (HTTP status and message only).
+        Domain error codes are deferred to task 1.7-06 and are not
+        defined in this draft.
+      required:
+        - status
+        - message
+      properties:
+        status:
+          type: integer
+          description: HTTP status code.
+        message:
+          type: string
