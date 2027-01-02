@@ -169,7 +169,7 @@
 
 *Зависит от: 1.7 · задач: 7*
 
-- [ ] **2.1-01** Добавить Gradle wrapper и `settings.gradle.kts`. *Готово:* `./gradlew help` проходит.
+- [x] **2.1-01** Добавить Gradle wrapper и `settings.gradle.kts`. *Готово:* `./gradlew help` проходит.
 - [ ] **2.1-02** Зафиксировать Java LTS через toolchain. *Готово:* сборка не зависит от системного JDK.
 - [ ] **2.1-03** Создать `gradle/libs.versions.toml` с Spring Boot BOM. *Готово:* версии только в catalog.
 - [ ] **2.1-04** Добавить в catalog Temporal SDK, Testcontainers, ArchUnit, Flyway, Protobuf. *Готово:* версии закреплены.
