@@ -172,7 +172,7 @@
 - [ ] **2.1-01** Добавить Gradle wrapper и `settings.gradle.kts`. *Готово:* `./gradlew help` проходит.
 - [ ] **2.1-02** Зафиксировать Java LTS через toolchain. *Готово:* сборка не зависит от системного JDK.
 - [ ] **2.1-03** Создать `gradle/libs.versions.toml` с Spring Boot BOM. *Готово:* версии только в catalog.
-- [ ] **2.1-04** Добавить в catalog Temporal SDK, Testcontainers, ArchUnit, Flyway/Liquibase, Protobuf. *Готово:* версии закреплены.
+- [ ] **2.1-04** Добавить в catalog Temporal SDK, Testcontainers, ArchUnit, Flyway, Protobuf. *Готово:* версии закреплены.
 - [ ] **2.1-05** Convention plugin `java-library` в `build-logic/`. *Готово:* применяется одной строкой.
 - [ ] **2.1-06** Convention plugin для Spring Boot application. *Готово:* применяется одной строкой.
 - [ ] **2.1-07** Convention plugin для тестов: JUnit 5, отдельная задача `integrationTest`. *Готово:* unit запускаются без Docker.
